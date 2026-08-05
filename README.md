@@ -1,6 +1,12 @@
 # Charge Limit
 
+[![Build & Release](https://github.com/irmo-de/chargelimit/actions/workflows/release.yml/badge.svg)](https://github.com/irmo-de/chargelimit/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/irmo-de/chargelimit)](https://github.com/irmo-de/chargelimit/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A small root app + Magisk/KernelSU module that lets you **change the battery charging limit on Google Pixel devices at runtime**, without editing scripts or rebooting.
+
+**[⬇ Download the latest release](https://github.com/irmo-de/chargelimit/releases/latest)**
 
 <p align="center">
   <img src="docs/screenshot.png" width="360" alt="Charge Limit app">
@@ -64,6 +70,8 @@ Writing them in the wrong order leaves you with a partially-applied limit and no
 
 ## Install
 
+Grab both files from the **[latest release](https://github.com/irmo-de/chargelimit/releases/latest)**.
+
 ### 1. Module
 
 Flash `chargelimit-module.zip` in Magisk or KernelSU and reboot. If you already run another charge-limit module, **remove it first** — two modules writing the same nodes will fight.
@@ -71,6 +79,32 @@ Flash `chargelimit-module.zip` in Magisk or KernelSU and reboot. If you already 
 ### 2. App
 
 Install `ChargeLimit.apk` and grant it superuser access when prompted. If you deny it by accident, the app shows a "Root denied" banner; re-grant in your root manager and reopen.
+
+---
+
+## Releases and CI
+
+Every push builds the APK and module zip and uploads them as workflow artifacts. Pushing a `v*` tag additionally publishes a GitHub release with both files attached:
+
+```sh
+git tag v1.1 && git push origin v1.1
+```
+
+### Signing
+
+By default CI signs with a **throwaway key generated per build**, which means consecutive builds have different signatures and Android will refuse an in-place update — you'd have to uninstall first. To get stable, updatable builds, add a persistent key as repository secrets:
+
+```sh
+base64 -w0 your-release.jks          # paste into the KEYSTORE_B64 secret
+```
+
+| Secret | Purpose |
+|---|---|
+| `KEYSTORE_B64` | base64 of your `.jks` keystore |
+| `KS_PASS` | keystore/key password |
+| `KEY_ALIAS` | key alias |
+
+The workflow falls back to a debug key when these are absent and annotates the run with a warning, so a fork still builds without any setup.
 
 ---
 

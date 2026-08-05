@@ -1,0 +1,98 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --install "platforms;android-34" "build-tools;35.0.0"
+
+      # Uses a real signing key when the repo has one configured, so users can
+      # update in place. Falls back to a throwaway key otherwise (each build
+      # then has a different signature and requires an uninstall to upgrade).
+      - name: Prepare signing key
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "keystore=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "signed=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No KEYSTORE_B64 secret set - signing with a throwaway debug key."
+            echo "keystore=" >> "$GITHUB_OUTPUT"
+            echo "signed=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        env:
+          ANDROID_SDK: ${{ env.ANDROID_HOME }}
+          KEYSTORE: ${{ steps.signing.outputs.keystore }}
+          KS_PASS: ${{ secrets.KS_PASS || 'android' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'k' }}
+        run: |
+          # build.sh generates a debug keystore when KEYSTORE is unset/absent
+          [ -n "$KEYSTORE" ] || unset KEYSTORE
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Show APK info
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging build/ChargeLimit.apk \
+            | grep -E "^package|application-label" || true
+          sha256sum build/ChargeLimit.apk build/chargelimit-module.zip
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chargelimit-${{ github.sha }}
+          path: |
+            build/ChargeLimit.apk
+            build/chargelimit-module.zip
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/ChargeLimit.apk
+            build/chargelimit-module.zip
+          generate_release_notes: true
+          body: |
+            ## Install
+
+            1. Flash **`chargelimit-module.zip`** in Magisk or KernelSU, then reboot.
+               Remove any other charge-limit module first — two modules writing the
+               same sysfs nodes will fight.
+            2. Install **`ChargeLimit.apk`** and grant it superuser access.
+
+            Requires a Google Pixel exposing `/sys/devices/platform/google,charger/`,
+            root, and Android 8.0+.
+
+            > Build signature: `${{ steps.signing.outputs.signed }}`
