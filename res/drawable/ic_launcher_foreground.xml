@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- battery cap -->
+    <path
+        android:pathData="M49,23 L59,23 Q61,23 61,25 L61,30 L47,30 L47,25 Q47,23 49,23 Z"
+        android:fillColor="#FFE8F5E9" />
+
+    <!-- battery body outline -->
+    <path
+        android:pathData="M43,30 L65,30 Q70,30 70,35 L70,81 Q70,86 65,86 L43,86 Q38,86 38,81 L38,35 Q38,30 43,30 Z"
+        android:strokeColor="#FFE8F5E9"
+        android:strokeWidth="4"
+        android:fillColor="#00000000"
+        android:strokeLineJoin="round" />
+
+    <!-- charge fill, stopping at 80% -->
+    <path
+        android:pathData="M45,45 L63,45 Q65,45 65,47 L65,79 Q65,81 63,81 L45,81 Q43,81 43,79 L43,47 Q43,45 45,45 Z"
+        android:fillColor="#FF4ADE80" />
+
+    <!-- limit markers at the 80% line -->
+    <path
+        android:pathData="M27,42.5 L33,42.5 Q34.5,42.5 34.5,44 Q34.5,45.5 33,45.5 L27,45.5 Q25.5,45.5 25.5,44 Q25.5,42.5 27,42.5 Z"
+        android:fillColor="#FFFBBF24" />
+    <path
+        android:pathData="M75,42.5 L81,42.5 Q82.5,42.5 82.5,44 Q82.5,45.5 81,45.5 L75,45.5 Q73.5,45.5 73.5,44 Q73.5,42.5 75,42.5 Z"
+        android:fillColor="#FFFBBF24" />
+</vector>

@@ -1,0 +1,133 @@
+# Charge Limit
+
+A small root app + Magisk/KernelSU module that lets you **change the battery charging limit on Google Pixel devices at runtime**, without editing scripts or rebooting.
+
+<p align="center">
+  <img src="docs/screenshot.png" width="360" alt="Charge Limit app">
+</p>
+
+---
+
+## Why you'd want this
+
+Lithium-ion cells age fastest when they sit at a high state of charge. Keeping a phone pinned at 100% — which is what happens every night on a charger — measurably accelerates capacity loss. Holding the ceiling at 80% instead is one of the single most effective things you can do for long-term battery health, and it's why most manufacturers now ship some form of "charge optimisation".
+
+There are already Magisk modules that clamp charging to 80%. The problem is that they're **static**: the limit is hard-coded in a shell script that runs at boot, so changing it means editing the module and rebooting.
+
+That's awkward, because there are legitimate reasons to want the full range back temporarily:
+
+- **Fuel-gauge calibration.** The percentage your phone reports is an *estimate* produced by a coulomb counter that drifts. If the battery never reaches a known reference point, the estimate slowly desynchronises from reality — you get sudden jumps, or a phone that dies at "15%". Charging to a full 100% every month or two gives the gauge a fixed upper reference to re-sync against.
+- **Travel days.** Sometimes you just want every last percent before a long trip.
+- **Experimenting.** Trying 70% or 85% to see how it fits your routine shouldn't require a reboot cycle each time.
+
+This project makes the limit a runtime setting: pick a value in the app, it applies immediately and persists across reboots.
+
+---
+
+## How it works
+
+Pixel kernels expose the charge thresholds through two sysfs nodes:
+
+```
+/sys/devices/platform/google,charger/charge_start_level   # resume charging at this %
+/sys/devices/platform/google,charger/charge_stop_level    # stop charging at this %
+```
+
+- **The app** writes both nodes (as root) so the change takes effect immediately, and records the chosen value in `/data/adb/charge_limit.conf`.
+- **The module** reads that file on every boot and re-applies it, falling back to 80% if the file is missing or malformed.
+
+### The ordering constraint
+
+The kernel enforces `charge_start_level < charge_stop_level` and silently rejects any write that would violate it. That means the write order matters and a naive implementation breaks:
+
+```
+# raising the limit  -> write stop first, then start
+echo 100 > charge_stop_level
+echo  99 > charge_start_level
+
+# lowering the limit -> write start first, then stop
+echo  79 > charge_start_level
+echo  80 > charge_stop_level
+```
+
+Writing them in the wrong order leaves you with a partially-applied limit and no error message. Both the app and the module branch on this.
+
+---
+
+## Requirements
+
+- A **Google Pixel** exposing `/sys/devices/platform/google,charger/` (verified on Pixel 7 Pro, Android 14; the same nodes exist on Pixel 6/7/8 generations)
+- **Root** — Magisk or KernelSU
+- Android 8.0+ (API 26)
+
+---
+
+## Install
+
+### 1. Module
+
+Flash `chargelimit-module.zip` in Magisk or KernelSU and reboot. If you already run another charge-limit module, **remove it first** — two modules writing the same nodes will fight.
+
+### 2. App
+
+Install `ChargeLimit.apk` and grant it superuser access when prompted. If you deny it by accident, the app shows a "Root denied" banner; re-grant in your root manager and reopen.
+
+---
+
+## Usage
+
+Open the app and tap a preset — 60, 70, 80, 85, 90 or 100%. The change applies instantly; no reboot needed.
+
+The gauge shows the configured limit, and the small amber tick on the ring marks your **current** battery level, so you can see at a glance how close you are to the ceiling.
+
+### Suggested routine
+
+- Leave it at **80%** for daily use.
+- Every month or two, set **100%**, let it charge fully and sit for a little while, then set it back to **80%**. That's the calibration cycle.
+
+---
+
+## Building from source
+
+No Gradle required — the app is plain Android SDK with no external dependencies.
+
+```sh
+SDK=/path/to/android-sdk
+BT=$SDK/build-tools/35.0.0
+AJ=$SDK/platforms/android-34/android.jar
+
+$BT/aapt2 compile --dir res -o build/res.zip
+$BT/aapt2 link --manifest AndroidManifest.xml -I $AJ -R build/res.zip \
+    -o build/base.apk --java build --min-sdk-version 26 --target-sdk-version 34
+
+javac -source 8 -target 8 -bootclasspath $AJ -cp $AJ -d build/classes \
+    src/de/irmo/chargelimit/*.java build/de/irmo/chargelimit/R.java
+
+jar cf build/classes.jar -C build/classes .
+$BT/d8 --min-api 26 --lib $AJ --output build/ build/classes.jar
+
+# add classes.dex to the apk, then zipalign + apksigner
+```
+
+A `build.sh` is included that runs the whole sequence.
+
+> Note: `d8` from build-tools **34.0.0** fails on the anonymous inner classes emitted by JDK 21 with an internal `NullPointerException`. Use build-tools **35.0.0** or newer.
+
+---
+
+## Notes and caveats
+
+- The app deliberately has **no background service, no notifications and no network access**. It writes two sysfs nodes and a config file, nothing else.
+- Setting the limit to 100% does not disable the module — it simply stops clamping.
+- `charge_start_level` is always set to one below the stop level, matching the original module's behaviour. A wider gap would mean fewer top-up cycles but a larger visible swing.
+- The percentage shown by Android is the *gauge's estimate*. Calibration improves it; it will never be perfect.
+
+---
+
+## Credits
+
+The original static 80% module was **LimitCharging80** by *foobar66_and_kk*. This project extends that idea with a runtime-configurable value and a UI.
+
+## License
+
+MIT
