@@ -39,6 +39,8 @@ final class Limiter {
     static final class Battery {
         int level = -1, status = -1, millivolts = -1;
         boolean plugged;
+        int plugType;
+        int chargerMicrovolts, chargerMicroamps;    // maximum reported for the charger, 0 if unknown
     }
 
     private Limiter() { }
@@ -207,7 +209,11 @@ final class Limiter {
         if (lvl >= 0 && scale > 0) b.level = lvl * 100 / scale;
         b.status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
         b.millivolts = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
-        b.plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+        b.plugType = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        b.plugged = b.plugType != 0;
+        // Not in the public SDK, but sent by AOSP; the lock screen uses them too.
+        b.chargerMicrovolts = i.getIntExtra("max_charging_voltage", 0);
+        b.chargerMicroamps = i.getIntExtra("max_charging_current", 0);
         return b;
     }
 }

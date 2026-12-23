@@ -45,4 +45,10 @@
     <string name="meter_to_at">per il %1$d%%, verso le %2$s</string>
     <string name="meter_reached">Raggiunto</string>
     <string name="meter_note">Valori misurati alla batteria, non al caricatore. Il tempo è una stima.</string>
+    <string name="charger">Caricatore (%1$s): fino a %2$.0f W · %3$.1f V · %4$.2f A</string>
+    <string name="charger_unknown">Caricatore (%1$s): valori non disponibili</string>
+    <string name="plug_ac">rete</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">wireless</string>
+    <string name="plug_other">altro</string>
 </resources>

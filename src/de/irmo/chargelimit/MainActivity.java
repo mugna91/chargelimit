@@ -36,8 +36,8 @@ public class MainActivity extends Activity {
     private GaugeView gauge;
     private TextView statusLine, detailLine, rootWarn, limitLabel, gapLabel, onceButton;
     private SeekBar limitBar, gapBar;
-    private LinearLayout meter;
-    private TextView wattValue, voltValue, timeValue, timeCaption;
+    private LinearLayout meter, meterCols;
+    private TextView meterNote, chargerLine, wattValue, voltValue, timeValue, timeCaption;
     private double avgCurrent;      // microamps into the battery, smoothed
     private int samples;
     private final List<TextView> chips = new ArrayList<TextView>();
@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
 
         root.addView(gaugeCard, lp(0, 0));
 
-        // ---- charging meter, visible only while charging ----
+        // ---- charging meter, visible only while plugged in ----
         meter = new LinearLayout(this);
         meter.setOrientation(LinearLayout.VERTICAL);
         meter.setBackground(round(cSurface, 24));
@@ -128,12 +128,19 @@ public class MainActivity extends Activity {
         timeValue = meterColumn(cols, 1.4f);
         timeCaption = caption(cols, 2);
         meter.addView(cols);
+        meterCols = cols;
         TextView note = new TextView(this);
         note.setText(R.string.meter_note);
         note.setTextSize(12);
         note.setTextColor(cDim);
         note.setGravity(Gravity.CENTER);
         meter.addView(note, lp(10, 0));
+        meterNote = note;
+        chargerLine = new TextView(this);
+        chargerLine.setTextSize(13);
+        chargerLine.setTextColor(cOnSurface);
+        chargerLine.setGravity(Gravity.CENTER);
+        meter.addView(chargerLine, lp(10, 0));
         meter.setVisibility(View.GONE);
         root.addView(meter, lp(14, 0));
 
@@ -260,12 +267,14 @@ public class MainActivity extends Activity {
     };
 
     private void renderMeter(Limiter.Battery b) {
+        meter.setVisibility(b.plugged ? View.VISIBLE : View.GONE);
+        chargerLine.setText(chargerText(b));
         BatteryManager bm = (BatteryManager) getSystemService(BATTERY_SERVICE);
         int now = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
         if (b.status != BatteryManager.BATTERY_STATUS_CHARGING
                 || b.millivolts <= 0 || now == Integer.MIN_VALUE) {
             samples = 0;
-            meter.setVisibility(View.GONE);
+            showBatteryMeter(false);
             return;
         }
         // plain mean at first, then a moving average over about 30 seconds
@@ -296,7 +305,24 @@ public class MainActivity extends Activity {
         }
         timeValue.setText(time);
         timeCaption.setText(when);
-        meter.setVisibility(View.VISIBLE);
+        showBatteryMeter(true);
+    }
+
+    private void showBatteryMeter(boolean show) {
+        meterCols.setVisibility(show ? View.VISIBLE : View.GONE);
+        meterNote.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private String chargerText(Limiter.Battery b) {
+        String type = getString(b.plugType == BatteryManager.BATTERY_PLUGGED_AC ? R.string.plug_ac
+                : b.plugType == BatteryManager.BATTERY_PLUGGED_USB ? R.string.plug_usb
+                : b.plugType == BatteryManager.BATTERY_PLUGGED_WIRELESS ? R.string.plug_wireless
+                : R.string.plug_other);
+        if (b.chargerMicrovolts <= 0 || b.chargerMicroamps <= 0) {
+            return getString(R.string.charger_unknown, type);
+        }
+        double v = b.chargerMicrovolts / 1e6, a = b.chargerMicroamps / 1e6;
+        return getString(R.string.charger, type, v * a, v, a);
     }
 
     /** Adds a column with a big value and a small caption; returns the value view. */

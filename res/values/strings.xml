@@ -46,4 +46,10 @@
     <string name="meter_to_at">to %1$d%%, around %2$s</string>
     <string name="meter_reached">Reached</string>
     <string name="meter_note">Measured at the battery, not at the charger. Time is an estimate.</string>
+    <string name="charger">Charger (%1$s): up to %2$.0f W · %3$.1f V · %4$.2f A</string>
+    <string name="charger_unknown">Charger (%1$s): limits not reported</string>
+    <string name="plug_ac">mains</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">wireless</string>
+    <string name="plug_other">other</string>
 </resources>
