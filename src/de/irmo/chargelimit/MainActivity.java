@@ -36,6 +36,10 @@ public class MainActivity extends Activity {
     private GaugeView gauge;
     private TextView statusLine, detailLine, rootWarn, limitLabel, gapLabel, onceButton;
     private SeekBar limitBar, gapBar;
+    private LinearLayout meter;
+    private TextView wattValue, voltValue, timeValue, timeCaption;
+    private double avgCurrent;      // microamps into the battery, smoothed
+    private int samples;
     private final List<TextView> chips = new ArrayList<TextView>();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -110,6 +114,28 @@ public class MainActivity extends Activity {
         gaugeCard.addView(detailLine);
 
         root.addView(gaugeCard, lp(0, 0));
+
+        // ---- charging meter, visible only while charging ----
+        meter = new LinearLayout(this);
+        meter.setOrientation(LinearLayout.VERTICAL);
+        meter.setBackground(round(cSurface, 24));
+        meter.setPadding(dp(12), dp(16), dp(12), dp(14));
+        LinearLayout cols = new LinearLayout(this);
+        wattValue = meterColumn(cols, 1f);
+        caption(cols, 0).setText(R.string.meter_power);
+        voltValue = meterColumn(cols, 1f);
+        caption(cols, 1).setText(R.string.meter_voltage);
+        timeValue = meterColumn(cols, 1.4f);
+        timeCaption = caption(cols, 2);
+        meter.addView(cols);
+        TextView note = new TextView(this);
+        note.setText(R.string.meter_note);
+        note.setTextSize(12);
+        note.setTextColor(cDim);
+        note.setGravity(Gravity.CENTER);
+        meter.addView(note, lp(10, 0));
+        meter.setVisibility(View.GONE);
+        root.addView(meter, lp(14, 0));
 
         rootWarn = new TextView(this);
         rootWarn.setTextSize(13);
@@ -213,12 +239,88 @@ public class MainActivity extends Activity {
         super.onResume();
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         refresh();
+        samples = 0;
+        handler.post(meterTick);
     }
 
     @Override
     protected void onPause() {
+        handler.removeCallbacks(meterTick);
         unregisterReceiver(batteryReceiver);
         super.onPause();
+    }
+
+    // ---------------- charging meter ----------------
+
+    private final Runnable meterTick = new Runnable() {
+        public void run() {
+            renderMeter(Limiter.battery(MainActivity.this));
+            handler.postDelayed(this, 2000);
+        }
+    };
+
+    private void renderMeter(Limiter.Battery b) {
+        BatteryManager bm = (BatteryManager) getSystemService(BATTERY_SERVICE);
+        int now = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+        if (b.status != BatteryManager.BATTERY_STATUS_CHARGING
+                || b.millivolts <= 0 || now == Integer.MIN_VALUE) {
+            samples = 0;
+            meter.setVisibility(View.GONE);
+            return;
+        }
+        // plain mean at first, then a moving average over about 30 seconds
+        samples++;
+        if (samples == 1) avgCurrent = 0;
+        avgCurrent += (now - avgCurrent) / Math.min(samples, 15);
+
+        wattValue.setText(getString(R.string.watts, Policy.watts(b.millivolts, avgCurrent)));
+        voltValue.setText(getString(R.string.volts, b.millivolts / 1000.0));
+
+        String time = "\u2014", when = getString(R.string.meter_time);
+        if (state != null && state.status == Limiter.OK) {
+            int target = state.stop;
+            when = getString(R.string.meter_to, target);
+            int min = Policy.minutesTo(b.level, target,
+                    bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), avgCurrent);
+            if (min == 0) {
+                time = getString(R.string.meter_reached);
+            } else if (samples < 5) {
+                time = "\u2026";
+            } else if (min > 0) {
+                time = min < 60 ? getString(R.string.minutes, min)
+                        : getString(R.string.hours_minutes, min / 60, min % 60);
+                when = getString(R.string.meter_to_at, target,
+                        android.text.format.DateFormat.getTimeFormat(this).format(
+                                new java.util.Date(System.currentTimeMillis() + min * 60000L)));
+            }
+        }
+        timeValue.setText(time);
+        timeCaption.setText(when);
+        meter.setVisibility(View.VISIBLE);
+    }
+
+    /** Adds a column with a big value and a small caption; returns the value view. */
+    private TextView meterColumn(LinearLayout parent, float weight) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView v = new TextView(this);
+        v.setTextSize(19);
+        v.setTextColor(cOnSurface);
+        v.setGravity(Gravity.CENTER);
+        setBold(v);
+        col.addView(v, lp(0, 0));
+        TextView c = new TextView(this);
+        c.setTextSize(12);
+        c.setTextColor(cDim);
+        c.setGravity(Gravity.CENTER);
+        col.addView(c, lp(2, 0));
+        parent.addView(col, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, weight));
+        return v;
+    }
+
+    private static TextView caption(LinearLayout cols, int i) {
+        return (TextView) ((LinearLayout) cols.getChildAt(i)).getChildAt(1);
     }
 
     // ---------------- small views ----------------

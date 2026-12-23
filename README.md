@@ -118,6 +118,10 @@ Open the app and tap a preset — 60, 70, 80, 85, 90 or 100% — or use the slid
 
 The gauge shows the configured limit, and the small amber tick on the ring marks your **current** battery level, so you can see at a glance how close you are to the ceiling.
 
+### Charging meter
+
+While charging, the app shows power, voltage and the estimated time to the active limit, refreshed every 2 seconds while it is open. Values are measured at the battery, so they are lower than what the charger delivers. The estimate uses the average current of the last ~30 seconds and allows for the slowdown above 80%.
+
 ### Charge to 100% once
 
 The button in the app, or the **100% once** Quick Settings tile, lifts the limit for a single charge. The saved limit is untouched and comes back after the phone has been full and is unplugged, usually within 15 minutes (Android may delay it while the phone sleeps). It also ends after 24 hours, on reboot, or when you cancel it or pick another limit. Unplugging before the phone is full does not end it.

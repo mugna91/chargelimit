@@ -37,7 +37,7 @@ final class Limiter {
     }
 
     static final class Battery {
-        int level = -1, status = -1;
+        int level = -1, status = -1, millivolts = -1;
         boolean plugged;
     }
 
@@ -206,6 +206,7 @@ final class Limiter {
         int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         if (lvl >= 0 && scale > 0) b.level = lvl * 100 / scale;
         b.status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        b.millivolts = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
         b.plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
         return b;
     }

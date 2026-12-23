@@ -35,4 +35,15 @@
     <string name="tile_label">100% once</string>
     <string name="tile_on">On</string>
     <string name="tile_off">Limit %1$d%%</string>
+    <string name="watts">%1$.1f W</string>
+    <string name="volts">%1$.2f V</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours_minutes">%1$d h %2$d min</string>
+    <string name="meter_power">power</string>
+    <string name="meter_voltage">voltage</string>
+    <string name="meter_time">time left</string>
+    <string name="meter_to">to %1$d%%</string>
+    <string name="meter_to_at">to %1$d%%, around %2$s</string>
+    <string name="meter_reached">Reached</string>
+    <string name="meter_note">Measured at the battery, not at the charger. Time is an estimate.</string>
 </resources>

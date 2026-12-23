@@ -19,6 +19,13 @@ public class PolicyTest {
         eq("unplugged halfway", false, Policy.oneShotDone(false, 70, true, false, h));
         eq("armed at 98 on battery", false, Policy.oneShotDone(false, 98, false, false, h));
         eq("timeout", true, Policy.oneShotDone(true, 60, true, false, 24 * h));
+        eq("watts", 8.0, Policy.watts(4000, 2000000));
+        // 50% = 2500 mAh, so 1% = 50 mAh; 30 points at 2 A = 45 min
+        eq("50 to 80", 45, Policy.minutesTo(50, 80, 2500000, 2000000));
+        eq("at limit", 0, Policy.minutesTo(80, 80, 4000000, 2000000));
+        eq("discharging", -1, Policy.minutesTo(50, 80, 2500000, -300000));
+        eq("no counter", -1, Policy.minutesTo(50, 80, Integer.MIN_VALUE, 2000000));
+        eq("tapers above 80", true, Policy.minutesTo(80, 100, 4000000, 2000000) > 45);
         eq("noise ignored", 80, Policy.num(Policy.parse("WARNING: x\nstop=80\n"), "stop", -1));
     }
 }

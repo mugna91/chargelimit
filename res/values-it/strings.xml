@@ -34,4 +34,15 @@
     <string name="tile_label">100% una volta</string>
     <string name="tile_on">Attivo</string>
     <string name="tile_off">Limite %1$d%%</string>
+    <string name="watts">%1$.1f W</string>
+    <string name="volts">%1$.2f V</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours_minutes">%1$d h %2$d min</string>
+    <string name="meter_power">potenza</string>
+    <string name="meter_voltage">tensione</string>
+    <string name="meter_time">tempo rimasto</string>
+    <string name="meter_to">per arrivare al %1$d%%</string>
+    <string name="meter_to_at">per il %1$d%%, verso le %2$s</string>
+    <string name="meter_reached">Raggiunto</string>
+    <string name="meter_note">Valori misurati alla batteria, non al caricatore. Il tempo è una stima.</string>
 </resources>

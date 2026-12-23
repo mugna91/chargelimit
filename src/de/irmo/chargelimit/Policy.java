@@ -103,6 +103,29 @@ final class Policy {
         try { return Integer.parseInt(m.get(key)); } catch (Exception e) { return def; }
     }
 
+    /** Watts from millivolts and microamps. */
+    static double watts(int mv, double ua) { return mv / 1000.0 * ua / 1e6; }
+
+    /** Relative charging current at a level: flat up to 80%, then tapering towards full. */
+    private static double taper(double level) {
+        return level <= 80 ? 1 : 1 - 0.8 * (Math.min(level, 100) - 80) / 20;
+    }
+
+    /**
+     * Estimated minutes from level to target, or -1 if it cannot be told.
+     * counterUah is the charge now in the battery; with the level it gives the capacity.
+     */
+    static int minutesTo(int level, int target, long counterUah, double ua) {
+        if (level >= target) return 0;
+        if (level < 1 || counterUah <= 0 || ua < 50000) return -1;
+        double perPoint = (double) counterUah / level;
+        double hours = 0;
+        for (int l = level; l < target; l++) {
+            hours += perPoint / (ua * taper(l + 0.5) / taper(level));
+        }
+        return hours > 24 ? -1 : (int) Math.max(1, Math.round(hours * 60));
+    }
+
     /**
      * Whether a one-time full charge is over. Waits for the unplug instead of ending at 100%:
      * above the stop level the phone drains the battery even while plugged in, so lowering
