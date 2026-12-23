@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Charge Limit</string>
+    <string name="subtitle">Battery longevity control</string>
+    <string name="set_limit">SET LIMIT</string>
+    <string name="limit_value">Stop charging at %1$d%%</string>
+    <string name="gap_value">Resume at %1$d%%</string>
+    <string name="gap_none">No limit: charging is unrestricted</string>
+    <string name="caption_limit">limit</string>
+    <string name="caption_once">this time only</string>
+    <string name="caption_none">unavailable</string>
+    <string name="gauge_desc">Charge limit %1$d%%, battery at %2$d%%</string>
+    <string name="percent">%1$d%%</string>
+    <string name="loading">Reading…</string>
+    <string name="unavailable">Unavailable</string>
+    <string name="charging">Charging</string>
+    <string name="full">Full</string>
+    <string name="holding">Plugged in, not charging</string>
+    <string name="on_battery">On battery</string>
+    <string name="detail">Stops at %1$d%%, resumes at %2$d%%</string>
+    <string name="detail_none">No limit active</string>
+    <string name="detail_once">Back to %1$d%% after you unplug</string>
+    <string name="once_start">Charge to 100% once</string>
+    <string name="once_stop">Cancel full charge</string>
+    <string name="once_title">One-time full charge</string>
+    <string name="once_body">Useful before a trip, or every month or two to re-sync the battery percentage. Once the phone is full and unplugged, your limit comes back by itself, usually within 15 minutes. It also ends after 24 hours or on reboot.</string>
+    <string name="set_ok">Limit set to %1$d%%</string>
+    <string name="no_limit_set">The limit is already 100%</string>
+    <string name="err_root">Root denied. Grant superuser access in your root manager, then reopen the app.</string>
+    <string name="err_unsupported">Root works, but this device has no Google charger controls. Only Pixel phones are supported.</string>
+    <string name="err_rejected">The kernel did not accept that value. Your saved limit was not changed.</string>
+    <string name="err_not_saved">Limit active, but it could not be saved: it will be lost on reboot.</string>
+    <string name="warn_module">The module is not active, so the limit will be lost on reboot.</string>
+    <string name="warn_changed">Something else changed the limit to %1$d%% (yours is %2$d%%). Check the charging optimization in the system battery settings, then pick your value again.</string>
+    <string name="tile_label">100% once</string>
+    <string name="tile_on">On</string>
+    <string name="tile_off">Limit %1$d%%</string>
+</resources>

@@ -1,40 +1,79 @@
 #!/system/bin/sh
-# Charging limit for Pixel — value is read from /data/adb/charge_limit.conf
-# so it can be changed at runtime by the Charge Limit app.
-# Falls back to 80 if the conf is missing or invalid.
-MODDIR=${0%/*}
+# Applies the charging limit saved by the Charge Limit app.
+#
+# /data/adb/charge_limit.conf:  line 1 = stop level, line 2 = start level (optional)
+# Falls back to 80 if the file is missing or invalid.
 
 CHG=/sys/devices/platform/google,charger
 CONF=/data/adb/charge_limit.conf
+TOUCHED=/dev/.charge_limit_touched   # created by the app; gone after a reboot
 DEFAULT=80
 
-# wait for the charger sysfs to appear (max ~60s)
+w() { { echo "$2" > "$CHG/$1"; } 2>/dev/null; }
+
+# valid VALUE MIN MAX
+valid() {
+  case "$1" in ''|*[!0-9]*|0?*|????*) return 1 ;; esac
+  [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
+}
+
+load() {
+  a=; b=
+  [ -f "$CONF" ] && { read -r a; read -r b; } < "$CONF"
+  STOP=$DEFAULT
+  if valid "$a" 5 100; then STOP=$a; else b=; fi
+  if [ "$STOP" = 100 ]; then
+    START=0                          # only 0/100 turns the driver's limit off
+  elif valid "$b" 1 $((STOP - 1)); then
+    START=$b
+  else
+    START=$((STOP - 1))
+  fi
+}
+
+active() {
+  [ "$(cat "$CHG/charge_stop_level" 2>/dev/null)" = "$STOP" ] &&
+  [ "$(cat "$CHG/charge_start_level" 2>/dev/null)" = "$START" ]
+}
+
+# The kernel enforces start < stop on every write, so the order matters:
+# raising -> stop first, lowering -> start first.
+apply() {
+  cur=$(cat "$CHG/charge_stop_level" 2>/dev/null)
+  if [ "$STOP" -gt "${cur:-0}" ]; then
+    w charge_stop_level "$STOP"; w charge_start_level "$START"
+  else
+    w charge_start_level "$START"; w charge_stop_level "$STOP"
+  fi
+}
+
+# Does nothing once the app has taken over during this boot.
+ensure() {
+  [ -e "$TOUCHED" ] && exit 0
+  load
+  active && return
+  apply
+  if active; then r=ok; else r=FAILED; fi
+  log -t charge_limit "$1: start=$START stop=$STOP $r"
+}
+
 i=0
-while [ ! -f "$CHG/charge_stop_level" ] && [ $i -lt 60 ]; do
+while [ ! -e "$CHG/charge_stop_level" ] && [ $i -lt 60 ]; do
   sleep 1
   i=$((i + 1))
 done
-[ -f "$CHG/charge_stop_level" ] || exit 0
+[ -e "$CHG/charge_stop_level" ] || { log -t charge_limit "charger nodes not found"; exit 0; }
 
-STOP=$DEFAULT
-if [ -f "$CONF" ]; then
-  read -r v < "$CONF"
-  case "$v" in
-    ''|*[!0-9]*) ;;                                   # not a number, keep default
-    *) [ "$v" -ge 5 ] && [ "$v" -le 100 ] && STOP=$v ;;
-  esac
-fi
-START=$((STOP - 1))
+ensure early
 
-# The kernel enforces charge_start_level < charge_stop_level, so the write
-# order matters: raising -> stop first, lowering -> start first.
-cur=$(cat "$CHG/charge_stop_level" 2>/dev/null || echo 0)
-if [ "$STOP" -gt "$cur" ]; then
-  echo "$STOP"  > "$CHG/charge_stop_level"
-  echo "$START" > "$CHG/charge_start_level"
-else
-  echo "$START" > "$CHG/charge_start_level"
-  echo "$STOP"  > "$CHG/charge_stop_level"
-fi
-
-log -t charge_limit "applied start=$START stop=$STOP (conf=${v:-unset})"
+# System services can write their own values while starting, so check again.
+i=0
+while [ "$(getprop sys.boot_completed)" != 1 ] && [ $i -lt 300 ]; do
+  sleep 1
+  i=$((i + 1))
+done
+ensure boot
+sleep 30
+ensure boot+30s
+sleep 90
+ensure boot+2m

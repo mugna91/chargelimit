@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subtitle">Per far durare di più la batteria</string>
+    <string name="set_limit">IMPOSTA LIMITE</string>
+    <string name="limit_value">Ferma la carica al %1$d%%</string>
+    <string name="gap_value">Riprendi al %1$d%%</string>
+    <string name="gap_none">Nessun limite: carica libera</string>
+    <string name="caption_limit">limite</string>
+    <string name="caption_once">solo stavolta</string>
+    <string name="caption_none">non disponibile</string>
+    <string name="gauge_desc">Limite di carica %1$d%%, batteria al %2$d%%</string>
+    <string name="percent">%1$d%%</string>
+    <string name="loading">Lettura…</string>
+    <string name="unavailable">Non disponibile</string>
+    <string name="charging">In carica</string>
+    <string name="full">Carica completa</string>
+    <string name="holding">Collegato, non in carica</string>
+    <string name="on_battery">A batteria</string>
+    <string name="detail">Si ferma al %1$d%%, riprende al %2$d%%</string>
+    <string name="detail_none">Nessun limite attivo</string>
+    <string name="detail_once">Torna al %1$d%% dopo che stacchi il cavo</string>
+    <string name="once_start">Carica al 100% una volta</string>
+    <string name="once_stop">Annulla carica completa</string>
+    <string name="once_title">Carica completa singola</string>
+    <string name="once_body">Utile prima di un viaggio, o ogni mese o due per riallineare la percentuale della batteria. Quando il telefono è carico e stacchi il cavo, il tuo limite torna da solo, di solito entro 15 minuti. Finisce comunque dopo 24 ore o al riavvio.</string>
+    <string name="set_ok">Limite impostato al %1$d%%</string>
+    <string name="no_limit_set">Il limite è già al 100%</string>
+    <string name="err_root">Root negato. Concedi l\'accesso superuser nel tuo gestore root, poi riapri l\'app.</string>
+    <string name="err_unsupported">Il root funziona, ma questo dispositivo non ha i controlli di carica Google. Sono supportati solo i Pixel.</string>
+    <string name="err_rejected">Il kernel non ha accettato il valore. Il limite salvato non è cambiato.</string>
+    <string name="err_not_saved">Limite attivo ma non salvato: andrà perso al riavvio.</string>
+    <string name="warn_module">Il modulo non è attivo: il limite andrà perso al riavvio.</string>
+    <string name="warn_changed">Qualcos\'altro ha portato il limite al %1$d%% (il tuo è %2$d%%). Controlla l\'ottimizzazione della ricarica nelle impostazioni batteria di sistema, poi scegli di nuovo il tuo valore.</string>
+    <string name="tile_label">100% una volta</string>
+    <string name="tile_on">Attivo</string>
+    <string name="tile_off">Limite %1$d%%</string>
+</resources>

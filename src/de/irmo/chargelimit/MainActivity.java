@@ -2,6 +2,7 @@ package de.irmo.chargelimit;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.ColorStateList;
@@ -17,34 +18,38 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String CHG   = "/sys/devices/platform/google,charger";
-    private static final String START = CHG + "/charge_start_level";
-    private static final String STOP  = CHG + "/charge_stop_level";
-    private static final String CONF  = "/data/adb/charge_limit.conf";
-
     private static final int[] PRESETS = {60, 70, 80, 85, 90, 100};
 
     private GaugeView gauge;
-    private TextView statusLine, detailLine, rootWarn;
+    private TextView statusLine, detailLine, rootWarn, limitLabel, gapLabel, onceButton;
+    private SeekBar limitBar, gapBar;
     private final List<TextView> chips = new ArrayList<TextView>();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private int cBg, cSurface, cSurfaceHi, cOnSurface, cDim, cAccent, cAccent2, cOnAccent, cAmber;
-    private int currentStop = -1;
     private boolean firstRender = true;
+    private boolean busy;
+    private Limiter.State state;
+
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            renderBattery(Limiter.battery(i));
+            if (Limiter.isOneShot(MainActivity.this)) checkOneShot();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -63,7 +68,7 @@ public class MainActivity extends Activity {
 
         // ---- header ----
         TextView title = new TextView(this);
-        title.setText("Charge Limit");
+        title.setText(R.string.app_name);
         title.setTextSize(34);
         title.setTextColor(cOnSurface);
         title.setLetterSpacing(-0.02f);
@@ -71,7 +76,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Battery longevity control");
+        sub.setText(R.string.subtitle);
         sub.setTextSize(14);
         sub.setTextColor(cDim);
         sub.setPadding(0, dp(2), 0, dp(22));
@@ -116,7 +121,7 @@ public class MainActivity extends Activity {
 
         // ---- section label ----
         TextView pick = new TextView(this);
-        pick.setText("SET LIMIT");
+        pick.setText(R.string.set_limit);
         pick.setTextSize(11);
         pick.setLetterSpacing(0.14f);
         pick.setTextColor(cDim);
@@ -134,13 +139,14 @@ public class MainActivity extends Activity {
             }
             final int value = PRESETS[i];
             TextView chip = new TextView(this);
-            chip.setText(value + "%");
+            chip.setText(getString(R.string.percent, value));
             chip.setTextSize(17);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(0, dp(16), 0, dp(16));
             setBold(chip);
+            asButton(chip);
             chip.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { apply(value); }
+                public void onClick(View v) { apply(value, gap()); }
             });
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -150,38 +156,123 @@ public class MainActivity extends Activity {
             row.addView(chip);
         }
 
-        // ---- info card ----
+        // ---- free values ----
+        LinearLayout fine = new LinearLayout(this);
+        fine.setOrientation(LinearLayout.VERTICAL);
+        fine.setBackground(round(cSurface, 24));
+        fine.setPadding(dp(18), dp(16), dp(18), dp(16));
+
+        limitLabel = label(fine, 0);
+        limitBar = bar(fine, Policy.MAX_LIMIT - Policy.MIN_LIMIT);
+        gapLabel = label(fine, 14);
+        gapBar = bar(fine, Policy.MAX_GAP - Policy.MIN_GAP);
+        root.addView(fine, lp(14, 0));
+
+        // ---- one-time full charge ----
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setBackground(round(cSurface, 24));
         info.setPadding(dp(18), dp(16), dp(18), dp(16));
 
-        TextView infoTitle = new TextView(this);
-        infoTitle.setText("Calibration");
-        infoTitle.setTextSize(14);
-        infoTitle.setTextColor(cOnSurface);
-        setBold(infoTitle);
-        info.addView(infoTitle);
+        TextView infoTitle = label(info, 0);
+        infoTitle.setText(R.string.once_title);
 
         TextView infoBody = new TextView(this);
-        infoBody.setText("Charge to 100% occasionally to re-sync the fuel gauge, then set it back "
-                + "to 80%. The choice is saved and re-applied at boot by the LimitCharging80 module.");
+        infoBody.setText(R.string.once_body);
         infoBody.setTextSize(13);
         infoBody.setTextColor(cDim);
         infoBody.setLineSpacing(dp(3), 1f);
         infoBody.setPadding(0, dp(5), 0, 0);
         info.addView(infoBody);
 
-        root.addView(info, lp(30, 0));
+        onceButton = new TextView(this);
+        onceButton.setTextSize(15);
+        onceButton.setGravity(Gravity.CENTER);
+        onceButton.setPadding(0, dp(14), 0, dp(14));
+        setBold(onceButton);
+        asButton(onceButton);
+        onceButton.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { toggleOneShot(); }
+        });
+        info.addView(onceButton, lp(14, 0));
+
+        root.addView(info, lp(14, 0));
 
         scroll.addView(root);
         setContentView(scroll);
+
+        statusLine.setText(R.string.loading);
+        for (TextView c : chips) styleChip(c, false);
+        styleChip(onceButton, false);
+        updateLabels();
+        setBusy(true);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        render();
+        registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        refresh();
+    }
+
+    @Override
+    protected void onPause() {
+        unregisterReceiver(batteryReceiver);
+        super.onPause();
+    }
+
+    // ---------------- small views ----------------
+
+    private TextView label(LinearLayout parent, int topDp) {
+        TextView t = new TextView(this);
+        t.setTextSize(14);
+        t.setTextColor(cOnSurface);
+        setBold(t);
+        parent.addView(t, lp(topDp, 0));
+        return t;
+    }
+
+    private SeekBar bar(LinearLayout parent, int max) {
+        SeekBar b = new SeekBar(this);
+        b.setMax(max);
+        b.setProgressTintList(ColorStateList.valueOf(cAccent));
+        b.setThumbTintList(ColorStateList.valueOf(cAccent));
+        b.setPadding(dp(12), dp(12), dp(12), dp(12));
+        b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            private boolean dragging;
+            public void onProgressChanged(SeekBar s, int v, boolean fromUser) {
+                updateLabels();
+                // keyboard and TalkBack changes come without a touch gesture
+                if (fromUser && !dragging) scheduleApply();
+            }
+            public void onStartTrackingTouch(SeekBar s) { dragging = true; }
+            public void onStopTrackingTouch(SeekBar s) { dragging = false; scheduleApply(); }
+        });
+        parent.addView(b, lp(2, 0));
+        return b;
+    }
+
+    /** Lets TalkBack announce these text views as buttons. */
+    private static void asButton(TextView t) {
+        t.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View v, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(v, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+    }
+
+    private int limit() { return Policy.MIN_LIMIT + limitBar.getProgress(); }
+    private int gap() { return Policy.MIN_GAP + gapBar.getProgress(); }
+
+    private void updateLabels() {
+        if (gapBar == null) return;     // still building the views
+        limitLabel.setText(getString(R.string.limit_value, limit()));
+        gapLabel.setText(limit() >= 100 ? getString(R.string.gap_none)
+                : getString(R.string.gap_value, Policy.startFor(limit(), gap())));
+        limitBar.setContentDescription(limitLabel.getText());
+        gapBar.setContentDescription(gapLabel.getText());
     }
 
     // ---------------- theming ----------------
@@ -257,112 +348,159 @@ public class MainActivity extends Activity {
         chip.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(selected ? cOnAccent : cAccent), g, null));
         chip.setTextColor(fg);
-    }
-
-    // ---------------- root helpers ----------------
-
-    /** Runs a command as root. Returns trimmed stdout, or null if root was denied. */
-    private static String su(String cmd) {
-        try {
-            Process p = Runtime.getRuntime().exec("su");
-            OutputStreamWriter w = new OutputStreamWriter(p.getOutputStream());
-            w.write(cmd + "\nexit\n");
-            w.flush();
-            w.close();
-            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = r.readLine()) != null) sb.append(line).append('\n');
-            if (p.waitFor() != 0) return null;
-            return sb.toString().trim();
-        } catch (Exception e) {
-            return null;
-        }
+        chip.setSelected(selected);
     }
 
     // ---------------- state ----------------
 
+    static int errorText(int result) {
+        switch (result) {
+            case Limiter.UNSUPPORTED: return R.string.err_unsupported;
+            case Limiter.REJECTED:    return R.string.err_rejected;
+            case Limiter.NOT_SAVED:   return R.string.err_not_saved;
+            default:                  return R.string.err_root;
+        }
+    }
+
+    private void setBusy(boolean b) {
+        busy = b;
+        boolean usable = !b && state != null && state.status == Limiter.OK;
+        for (TextView c : chips) c.setEnabled(usable);
+        limitBar.setEnabled(usable);
+        gapBar.setEnabled(usable && limit() < 100);
+        onceButton.setEnabled(usable && (state.oneShot || state.limit < 100));
+        onceButton.setAlpha(onceButton.isEnabled() || b ? 1f : 0.4f);
+    }
+
+    /** Reads the state in the background, then draws it. */
+    private void refresh() {
+        final Context app = getApplicationContext();
+        Limiter.EXEC.execute(new Runnable() {
+            public void run() {
+                Limiter.checkOneShot(app);
+                post(Limiter.read(app), -1, 0);
+            }
+        });
+    }
+
+    private void checkOneShot() {
+        final Context app = getApplicationContext();
+        Limiter.EXEC.execute(new Runnable() {
+            public void run() {
+                if (Limiter.checkOneShot(app)) post(Limiter.read(app), -1, 0);
+            }
+        });
+    }
+
+    private void post(final Limiter.State s, final int result, final int stop) {
+        handler.post(new Runnable() {
+            public void run() {
+                if (isDestroyed()) return;
+                state = s;
+                render();
+                if (result == Limiter.OK && stop > 0) {
+                    Toast.makeText(MainActivity.this, getString(R.string.set_ok, stop),
+                            Toast.LENGTH_SHORT).show();
+                } else if (result > Limiter.OK) {
+                    Toast.makeText(MainActivity.this, errorText(result), Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
     private void render() {
-        String out = su("cat " + START + "; cat " + STOP);
-        if (out == null) {
-            rootWarn.setText("Root denied. Grant this app superuser access in KernelSU, then reopen.");
-            rootWarn.setVisibility(View.VISIBLE);
-            gauge.setLimit(0, false);
-            gauge.setCaption("no root");
-            statusLine.setText("Unavailable");
+        boolean ok = state.status == Limiter.OK;
+        String warn = null;
+        if (!ok) {
+            warn = getString(errorText(state.status));
+        } else if (!state.oneShot && state.saved && state.stop != state.limit) {
+            warn = getString(R.string.warn_changed, state.stop, state.limit);
+        } else if (!state.module) {
+            warn = getString(R.string.warn_module);
+        }
+        rootWarn.setText(warn);
+        rootWarn.setVisibility(warn == null ? View.GONE : View.VISIBLE);
+
+        gauge.setLimit(ok ? state.stop : 0, ok && !firstRender);
+        gauge.setCaption(getString(!ok ? R.string.caption_none
+                : state.oneShot ? R.string.caption_once : R.string.caption_limit));
+        if (ok) firstRender = false;
+
+        if (!ok) {
             detailLine.setText("");
-            for (TextView c : chips) styleChip(c, false);
-            return;
-        }
-        rootWarn.setVisibility(View.GONE);
-
-        String[] parts = out.split("\\s+");
-        int startVal = parseIntSafe(parts.length > 0 ? parts[0] : "", -1);
-        int stopVal  = parseIntSafe(parts.length > 1 ? parts[1] : "", -1);
-        currentStop = stopVal;
-
-        int batt = -1;
-        String state = "";
-        Intent bi = registerReceiver((BroadcastReceiver) null,
-                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (bi != null) {
-            int lvl = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-            int scale = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-            int st = bi.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-            if (lvl >= 0 && scale > 0) batt = lvl * 100 / scale;
-            state = (st == BatteryManager.BATTERY_STATUS_CHARGING) ? "Charging"
-                  : (st == BatteryManager.BATTERY_STATUS_FULL) ? "Full"
-                  : "On battery";
-        }
-
-        gauge.setLimit(stopVal < 0 ? 0 : stopVal, !firstRender);
-        gauge.setBattery(batt);
-        gauge.setCaption("limit");
-        firstRender = false;
-
-        statusLine.setText(state + (batt >= 0 ? " · " + batt + "%" : ""));
-        detailLine.setText(stopVal < 0 ? "sysfs unreadable"
-                : "Stops at " + stopVal + "%, resumes at " + startVal + "%");
-
-        for (int i = 0; i < chips.size(); i++) {
-            styleChip(chips.get(i), PRESETS[i] == stopVal);
-        }
-    }
-
-    private static int parseIntSafe(String s, int def) {
-        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; }
-    }
-
-    private void apply(final int stop) {
-        if (stop == currentStop) return;
-        final int start = Math.max(1, stop - 1);
-        // Kernel enforces charge_start_level < charge_stop_level, so ordering matters:
-        // raising the limit -> write stop first; lowering -> write start first.
-        String cmd =
-                "cur=$(cat " + STOP + " 2>/dev/null || echo 0); " +
-                "if [ " + stop + " -gt \"$cur\" ]; then " +
-                "  echo " + stop + " > " + STOP + "; echo " + start + " > " + START + "; " +
-                "else " +
-                "  echo " + start + " > " + START + "; echo " + stop + " > " + STOP + "; " +
-                "fi; " +
-                "echo " + stop + " > " + CONF + " 2>/dev/null; " +
-                "chmod 644 " + CONF + " 2>/dev/null; " +
-                "cat " + STOP;
-
-        String out = su(cmd);
-        if (out == null) {
-            Toast.makeText(this, "Root denied — nothing changed", Toast.LENGTH_LONG).show();
-            render();
-            return;
-        }
-        String applied = out.trim();
-        if (applied.endsWith(String.valueOf(stop))) {
-            Toast.makeText(this, "Limit set to " + stop + "%", Toast.LENGTH_SHORT).show();
+        } else if (state.oneShot) {
+            detailLine.setText(getString(R.string.detail_once, state.limit));
+        } else if (state.stop >= 100 && state.start == 0) {
+            detailLine.setText(R.string.detail_none);
         } else {
-            Toast.makeText(this, "Kernel rejected that value", Toast.LENGTH_LONG).show();
+            detailLine.setText(getString(R.string.detail, state.stop, state.start));
         }
-        handler.postDelayed(new Runnable() {
-            public void run() { render(); }
-        }, 300);
+
+        if (ok) {
+            limitBar.setProgress(state.limit - Policy.MIN_LIMIT);
+            if (state.limit < 100) {
+                gapBar.setProgress(state.limit - state.limitStart - Policy.MIN_GAP);
+            }
+        }
+        updateLabels();
+        for (int i = 0; i < chips.size(); i++) {
+            styleChip(chips.get(i), ok && PRESETS[i] == state.limit);
+        }
+        onceButton.setText(state.oneShot ? R.string.once_stop : R.string.once_start);
+        styleChip(onceButton, state.oneShot);
+        renderBattery(Limiter.battery(this));
+        setBusy(false);
+    }
+
+    private void renderBattery(Limiter.Battery b) {
+        gauge.setBattery(b.level);
+        if (state == null) return;
+        if (state.status != Limiter.OK) {
+            statusLine.setText(R.string.unavailable);
+            gauge.setContentDescription(getString(R.string.unavailable));
+            return;
+        }
+        int text = b.status == BatteryManager.BATTERY_STATUS_FULL ? R.string.full
+                : b.status == BatteryManager.BATTERY_STATUS_CHARGING ? R.string.charging
+                : b.plugged ? R.string.holding
+                : R.string.on_battery;
+        statusLine.setText(getString(text)
+                + (b.level >= 0 ? " · " + getString(R.string.percent, b.level) : ""));
+        gauge.setContentDescription(getString(R.string.gauge_desc, state.stop, b.level));
+    }
+
+    private final Runnable applyBars = new Runnable() {
+        public void run() { apply(limit(), gap()); }
+    };
+
+    private void scheduleApply() {
+        handler.removeCallbacks(applyBars);
+        handler.postDelayed(applyBars, 400);
+    }
+
+    private void apply(final int stop, final int gap) {
+        handler.removeCallbacks(applyBars);
+        if (busy) return;
+        setBusy(true);
+        final Context app = getApplicationContext();
+        Limiter.EXEC.execute(new Runnable() {
+            public void run() {
+                int r = Limiter.setLimit(app, stop, gap);
+                post(Limiter.read(app), r, stop);
+            }
+        });
+    }
+
+    private void toggleOneShot() {
+        if (busy || state == null) return;
+        setBusy(true);
+        final boolean on = !state.oneShot;
+        final Context app = getApplicationContext();
+        Limiter.EXEC.execute(new Runnable() {
+            public void run() {
+                int r = on ? Limiter.startOneShot(app) : Limiter.endOneShot(app);
+                post(Limiter.read(app), r, 0);
+            }
+        });
     }
 }

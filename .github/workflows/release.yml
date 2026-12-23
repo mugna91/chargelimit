@@ -2,7 +2,7 @@ name: Build & Release
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -23,6 +23,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Test root scripts
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq mksh
+          ./test/run.sh
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4

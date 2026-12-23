@@ -1,0 +1,24 @@
+package de.irmo.chargelimit;
+
+public class PolicyTest {
+    static void eq(String what, Object want, Object got) {
+        if (!want.equals(got)) throw new AssertionError(what + ": want " + want + ", got " + got);
+    }
+    public static void main(String[] a) {
+        if (a.length > 0) {
+            System.out.print(a[0].equals("read") ? Policy.readScript()
+                    : Policy.applyScript(Integer.parseInt(a[1]), Integer.parseInt(a[2]), a[0].equals("save")));
+            return;
+        }
+        eq("100 means off", 0, Policy.startFor(100, 5));
+        eq("gap", 75, Policy.startFor(80, 5));
+        eq("gap floor", 79, Policy.startFor(80, 0));
+        long h = 3600000L;
+        eq("full but plugged", false, Policy.oneShotDone(true, 100, true, true, h));
+        eq("full then unplugged", true, Policy.oneShotDone(false, 98, true, true, h));
+        eq("unplugged halfway", false, Policy.oneShotDone(false, 70, true, false, h));
+        eq("armed at 98 on battery", false, Policy.oneShotDone(false, 98, false, false, h));
+        eq("timeout", true, Policy.oneShotDone(true, 60, true, false, 24 * h));
+        eq("noise ignored", 80, Policy.num(Policy.parse("WARNING: x\nstop=80\n"), "stop", -1));
+    }
+}

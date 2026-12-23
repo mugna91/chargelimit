@@ -42,6 +42,10 @@ Pixel kernels expose the charge thresholds through two sysfs nodes:
 - **The app** writes both nodes (as root) so the change takes effect immediately, and records the chosen value in `/data/adb/charge_limit.conf`.
 - **The module** reads that file on every boot and re-applies it, falling back to 80% if the file is missing or malformed.
 
+`charge_limit.conf` holds the stop level on the first line and, optionally, the start level on the second. Files written by v1.1 still work. The app reads both levels back after writing and saves only what the kernel accepted. The module re-checks 30 seconds and 2 minutes after boot, unless the app has been used in the meantime.
+
+100% is written as start 0 / stop 100: the driver ignores its limits only for that exact pair, so 99/100 would still be a limit.
+
 ### The ordering constraint
 
 The kernel enforces `charge_start_level < charge_stop_level` and silently rejects any write that would violate it. That means the write order matters and a naive implementation breaks:
@@ -49,7 +53,7 @@ The kernel enforces `charge_start_level < charge_stop_level` and silently reject
 ```
 # raising the limit  -> write stop first, then start
 echo 100 > charge_stop_level
-echo  99 > charge_start_level
+echo   0 > charge_start_level
 
 # lowering the limit -> write start first, then stop
 echo  79 > charge_start_level
@@ -110,14 +114,20 @@ The workflow falls back to a debug key when these are absent and annotates the r
 
 ## Usage
 
-Open the app and tap a preset — 60, 70, 80, 85, 90 or 100%. The change applies instantly; no reboot needed.
+Open the app and tap a preset — 60, 70, 80, 85, 90 or 100% — or use the slider for any value from 50 to 100%. A second slider sets where charging resumes, from 1 to 20 points below the limit. The change applies instantly; no reboot needed.
 
 The gauge shows the configured limit, and the small amber tick on the ring marks your **current** battery level, so you can see at a glance how close you are to the ceiling.
+
+### Charge to 100% once
+
+The button in the app, or the **100% once** Quick Settings tile, lifts the limit for a single charge. The saved limit is untouched and comes back after the phone has been full and is unplugged, usually within 15 minutes (Android may delay it while the phone sleeps). It also ends after 24 hours, on reboot, or when you cancel it or pick another limit. Unplugging before the phone is full does not end it.
+
+It waits for the unplug because above the stop level the phone runs down the battery even while connected.
 
 ### Suggested routine
 
 - Leave it at **80%** for daily use.
-- Every month or two, set **100%**, let it charge fully and sit for a little while, then set it back to **80%**. That's the calibration cycle.
+- Every month or two, use **Charge to 100% once** to re-sync the battery percentage.
 
 ---
 
@@ -149,11 +159,17 @@ A `build.sh` is included that runs the whole sequence.
 
 ---
 
+## Tests
+
+`test/run.sh` runs the root scripts and the boot script against a fake charger that enforces the same ordering rule. It needs a JDK and `mksh`.
+
+---
+
 ## Notes and caveats
 
-- The app deliberately has **no background service, no notifications and no network access**. It writes two sysfs nodes and a config file, nothing else.
-- Setting the limit to 100% does not disable the module — it simply stops clamping.
-- `charge_start_level` is always set to one below the stop level, matching the original module's behaviour. A wider gap would mean fewer top-up cycles but a larger visible swing.
+- The app has **no permanent background service, no notifications and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending.
+- Pixels have their own "Limit to 80%" since Android 15 QPR1. Turn the system charging optimization off when using this app, as the two may conflict. If only 80% is needed, the system option is enough. The app warns when the active limit differs from the saved one.
+- A wider gap between stop and resume means fewer top-up cycles but a larger visible swing.
 - The percentage shown by Android is the *gauge's estimate*. Calibration improves it; it will never be perfect.
 
 ---
