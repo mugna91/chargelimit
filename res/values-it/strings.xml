@@ -51,4 +51,12 @@
     <string name="plug_usb">USB</string>
     <string name="plug_wireless">wireless</string>
     <string name="plug_other">altro</string>
+    <string name="stats_title">Statistiche di utilizzo</string>
+    <string name="stats_body">Android fa ripartire i dati \"dall\'ultima ricarica completa\" solo a un vero 100%, quindi con un limite non succede mai. L\'azzeramento simula per circa 25 secondi una batteria carica (può suonare come quando colleghi il cavo) e cancella lo storico attuale.</string>
+    <string name="stats_auto">Azzera quando raggiungi il limite e stacchi il cavo</string>
+    <string name="stats_now">Azzera ora</string>
+    <string name="stats_running">Azzeramento…</string>
+    <string name="stats_done">Fatto. Chiudi le Impostazioni e riapri l\'utilizzo della batteria.</string>
+    <string name="stats_failed">L\'azzeramento non è terminato.</string>
+    <string name="stats_wait">Aspetta che il telefono sia acceso da circa 40 minuti: prima Android può ignorare l\'azzeramento.</string>
 </resources>

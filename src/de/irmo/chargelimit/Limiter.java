@@ -27,6 +27,7 @@ final class Limiter {
     static final int OK = 0, NO_ROOT = 1, UNSUPPORTED = 2, REJECTED = 3, NOT_SAVED = 4;
 
     private static final int JOB_ID = 1;
+    private static final int STATS_JOB_ID = 2;
     private static final long JOB_PERIOD_MS = 15 * 60 * 1000L;
 
     static final class State {
@@ -188,6 +189,67 @@ final class Limiter {
     private static void disarm(Context c) {
         prefs(c).edit().putBoolean("armed", false).commit();
         scheduler(c).cancel(JOB_ID);
+    }
+
+    // ---------------- usage statistics ----------------
+
+    /** Settings may ignore a full charge this soon after boot. */
+    static final long STATS_BOOT_DELAY_MS = 41 * 60 * 1000L;
+
+    static boolean statsReady() { return SystemClock.elapsedRealtime() >= STATS_BOOT_DELAY_MS; }
+
+    static boolean isAutoStats(Context c) { return prefs(c).getBoolean("autoStats", false); }
+
+    static void setAutoStats(Context c, boolean on) {
+        prefs(c).edit().putBoolean("autoStats", on)
+                .putBoolean("statsPlugged", false).putBoolean("statsLimit", false).commit();
+        if (on) {
+            scheduler(c).schedule(new JobInfo.Builder(STATS_JOB_ID,
+                    new ComponentName(c, RestoreJob.class))
+                    .setPeriodic(JOB_PERIOD_MS).setPersisted(true).build());
+        } else {
+            scheduler(c).cancel(STATS_JOB_ID);
+        }
+    }
+
+    /** Takes about 25 seconds. */
+    static int resetStats(Context c) {
+        // Remember it on disk: if the process dies halfway, the next check cleans up.
+        prefs(c).edit().putBoolean("faking", true).commit();
+        Map<String, String> m = su(Policy.resetStatsScript());
+        boolean done = m != null && Policy.num(m, "done", 0) == 1;
+        if (done || m == null) prefs(c).edit().putBoolean("faking", false).commit();
+        if (!done) return m == null ? NO_ROOT : REJECTED;
+        prefs(c).edit().putBoolean("statsPlugged", false).putBoolean("statsLimit", false).commit();
+        return OK;
+    }
+
+    /** Puts the real battery values back if a statistics reset was interrupted. */
+    static void recoverBattery(Context c) {
+        if (prefs(c).getBoolean("faking", false) && su(Policy.restoreBatteryScript()) != null) {
+            prefs(c).edit().putBoolean("faking", false).commit();
+            SystemClock.sleep(1000);
+        }
+    }
+
+    /** Needs root only when there is something to reset. */
+    static void checkStats(Context c) {
+        if (!isAutoStats(c)) return;
+        SharedPreferences p = prefs(c);
+        if (isOneShot(c)) {     // a real full charge resets the statistics by itself
+            p.edit().putBoolean("statsPlugged", false).putBoolean("statsLimit", false).commit();
+            return;
+        }
+        Battery b = battery(c);
+        if (b.level < 0) return;
+        int limit = lastLimit(c);
+        boolean plugged = p.getBoolean("statsPlugged", false) || b.plugged;
+        boolean reached = p.getBoolean("statsLimit", false)
+                || (b.plugged && limit > 0 && b.level >= limit);
+        boolean due = Policy.statsDue(b.plugged, b.level, limit, plugged, reached);
+        if (!b.plugged && !due) { plugged = false; reached = false; }
+        p.edit().putBoolean("statsPlugged", plugged).putBoolean("statsLimit", reached).commit();
+        if (due && statsReady()) resetStats(c);
     }
 
     private static JobScheduler scheduler(Context c) {

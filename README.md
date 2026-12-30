@@ -130,6 +130,10 @@ The button in the app, or the **100% once** Quick Settings tile, lifts the limit
 
 It waits for the unplug because above the stop level the phone runs down the battery even while connected.
 
+### Usage statistics
+
+Android restarts "since last full charge" only when the phone is unplugged at a real 100%, which never happens with a limit. **Reset now** fixes that by making Android report a full, just unplugged battery for about 25 seconds (`dumpsys battery`), then restoring the real values. Actual charging is not affected, but the current usage history is lost and other apps briefly see 100%. An optional switch, off by default, does it after the limit was reached and the phone unplugged, usually within 15 minutes.
+
 ### Suggested routine
 
 - Leave it at **80%** for daily use.
@@ -173,7 +177,7 @@ A `build.sh` is included that runs the whole sequence.
 
 ## Notes and caveats
 
-- The app has **no permanent background service, no notifications and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending.
+- The app has **no permanent background service, no notifications and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending or the automatic statistics reset is on.
 - Pixels have their own "Limit to 80%" since Android 15 QPR1. Turn the system charging optimization off when using this app, as the two may conflict. If only 80% is needed, the system option is enough. The app warns when the active limit differs from the saved one.
 - A wider gap between stop and resume means fewer top-up cycles but a larger visible swing.
 - The percentage shown by Android is the *gauge's estimate*. Calibration improves it; it will never be perfect.

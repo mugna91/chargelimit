@@ -23,6 +23,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,7 +35,7 @@ public class MainActivity extends Activity {
     private static final int[] PRESETS = {60, 70, 80, 85, 90, 100};
 
     private GaugeView gauge;
-    private TextView statusLine, detailLine, rootWarn, limitLabel, gapLabel, onceButton;
+    private TextView statusLine, detailLine, rootWarn, limitLabel, gapLabel, onceButton, statsButton;
     private SeekBar limitBar, gapBar;
     private LinearLayout meter, meterCols;
     private TextView meterNote, chargerLine, wattValue, voltValue, timeValue, timeCaption;
@@ -52,6 +53,7 @@ public class MainActivity extends Activity {
         @Override public void onReceive(Context c, Intent i) {
             renderBattery(Limiter.battery(i));
             if (Limiter.isOneShot(MainActivity.this)) checkOneShot();
+            if (Limiter.isAutoStats(MainActivity.this)) checkStats();
         }
     };
 
@@ -231,12 +233,53 @@ public class MainActivity extends Activity {
 
         root.addView(info, lp(14, 0));
 
+        // ---- usage statistics ----
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.VERTICAL);
+        stats.setBackground(round(cSurface, 24));
+        stats.setPadding(dp(18), dp(16), dp(18), dp(16));
+        label(stats, 0).setText(R.string.stats_title);
+
+        TextView statsBody = new TextView(this);
+        statsBody.setText(R.string.stats_body);
+        statsBody.setTextSize(13);
+        statsBody.setTextColor(cDim);
+        statsBody.setLineSpacing(dp(3), 1f);
+        stats.addView(statsBody, lp(5, 0));
+
+        Switch auto = new Switch(this);
+        auto.setText(R.string.stats_auto);
+        auto.setTextSize(14);
+        auto.setTextColor(cOnSurface);
+        auto.setMinHeight(dp(48));
+        auto.setChecked(Limiter.isAutoStats(this));
+        auto.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(android.widget.CompoundButton v, final boolean on) {
+                Limiter.setAutoStats(getApplicationContext(), on);
+            }
+        });
+        stats.addView(auto, lp(8, 0));
+
+        statsButton = new TextView(this);
+        statsButton.setText(R.string.stats_now);
+        statsButton.setTextSize(15);
+        statsButton.setGravity(Gravity.CENTER);
+        statsButton.setPadding(0, dp(14), 0, dp(14));
+        setBold(statsButton);
+        asButton(statsButton);
+        statsButton.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { resetStats(); }
+        });
+        stats.addView(statsButton, lp(8, 0));
+        root.addView(stats, lp(14, 0));
+
         scroll.addView(root);
         setContentView(scroll);
 
         statusLine.setText(R.string.loading);
         for (TextView c : chips) styleChip(c, false);
         styleChip(onceButton, false);
+        styleChip(statsButton, false);
         updateLabels();
         setBusy(true);
     }
@@ -497,6 +540,7 @@ public class MainActivity extends Activity {
         limitBar.setEnabled(usable);
         gapBar.setEnabled(usable && limit() < 100);
         onceButton.setEnabled(usable && (state.oneShot || state.limit < 100));
+        statsButton.setEnabled(usable);
         onceButton.setAlpha(onceButton.isEnabled() || b ? 1f : 0.4f);
     }
 
@@ -505,6 +549,7 @@ public class MainActivity extends Activity {
         final Context app = getApplicationContext();
         Limiter.EXEC.execute(new Runnable() {
             public void run() {
+                Limiter.recoverBattery(app);
                 Limiter.checkOneShot(app);
                 post(Limiter.read(app), -1, 0);
             }
@@ -516,6 +561,37 @@ public class MainActivity extends Activity {
         Limiter.EXEC.execute(new Runnable() {
             public void run() {
                 if (Limiter.checkOneShot(app)) post(Limiter.read(app), -1, 0);
+            }
+        });
+    }
+
+    private void checkStats() {
+        final Context app = getApplicationContext();
+        Limiter.EXEC.execute(new Runnable() {
+            public void run() { Limiter.checkStats(app); }
+        });
+    }
+
+    private void resetStats() {
+        if (busy) return;
+        if (!Limiter.statsReady()) {
+            Toast.makeText(this, R.string.stats_wait, Toast.LENGTH_LONG).show();
+            return;
+        }
+        setBusy(true);
+        statsButton.setText(R.string.stats_running);
+        final Context app = getApplicationContext();
+        Limiter.EXEC.execute(new Runnable() {
+            public void run() {
+                final int r = Limiter.resetStats(app);
+                post(Limiter.read(app), -1, 0);
+                handler.post(new Runnable() {
+                    public void run() {
+                        Toast.makeText(app, r == Limiter.OK ? R.string.stats_done
+                                : r == Limiter.NO_ROOT ? R.string.err_root
+                                : R.string.stats_failed, Toast.LENGTH_LONG).show();
+                    }
+                });
             }
         });
     }
@@ -576,6 +652,7 @@ public class MainActivity extends Activity {
         }
         onceButton.setText(state.oneShot ? R.string.once_stop : R.string.once_start);
         styleChip(onceButton, state.oneShot);
+        statsButton.setText(R.string.stats_now);
         renderBattery(Limiter.battery(this));
         setBusy(false);
     }

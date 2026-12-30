@@ -90,6 +90,44 @@ final class Policy {
                 + "exit 0\n";
     }
 
+    /**
+     * Makes Settings start a new "since last full charge" period. It does that only when the
+     * charger is removed from a full battery, so report exactly that for about 25 seconds.
+     * Only what Android reports changes, never the real charging. The real values come back
+     * on any exit, and from a detached watchdog if this shell gets killed.
+     */
+    static String resetStatsScript() {
+        return "echo \"uid=$(id -u)\"\n"
+                + "setsid sh -c 'sleep 90; dumpsys battery reset' </dev/null >/dev/null 2>&1 &\n"
+                + "trap 'dumpsys battery reset >/dev/null 2>&1' EXIT\n"
+                + "trap 'exit 1' HUP INT TERM\n"
+                + "{\n"
+                + "  dumpsys battery set ac 1\n"
+                + "  dumpsys battery set level 100\n"
+                + "  dumpsys battery set status 5\n"
+                + "  sleep 5\n"
+                + "  dumpsys battery unplug\n"
+                + "  am broadcast -a com.android.settings.battery.action.ACTION_BATTERY_UNPLUGGING"
+                + " -p com.android.settings\n"
+                + "  sleep 20\n"
+                + "  dumpsys battery reset\n"
+                + "  sleep 1\n"
+                + "} >/dev/null 2>&1\n"
+                + "echo done=1\n"
+                + "exit 0\n";
+    }
+
+    static String restoreBatteryScript() {
+        return "echo \"uid=$(id -u)\"\ndumpsys battery reset >/dev/null 2>&1\nexit 0\n";
+    }
+
+    /** Whether the usage statistics should restart: the limit was reached, then unplugged. */
+    static boolean statsDue(boolean plugged, int level, int limit,
+                            boolean seenPlugged, boolean seenLimit) {
+        if (plugged || limit <= 0 || limit >= 100) return false;    // 100% resets them by itself
+        return seenLimit || (seenPlugged && level >= limit - 1);
+    }
+
     static Map<String, String> parse(String out) {
         Map<String, String> m = new HashMap<String, String>();
         for (String line : out.split("\n")) {

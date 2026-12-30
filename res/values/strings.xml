@@ -52,4 +52,12 @@
     <string name="plug_usb">USB</string>
     <string name="plug_wireless">wireless</string>
     <string name="plug_other">other</string>
+    <string name="stats_title">Usage statistics</string>
+    <string name="stats_body">Android restarts \"since last full charge\" only at a real 100%, so with a limit it never does. The reset briefly reports a full battery (about 25 seconds, with a possible charging sound) and deletes the current usage history.</string>
+    <string name="stats_auto">Reset after reaching the limit and unplugging</string>
+    <string name="stats_now">Reset now</string>
+    <string name="stats_running">Resetting…</string>
+    <string name="stats_done">Done. Close Settings and open battery usage again.</string>
+    <string name="stats_failed">The reset did not finish.</string>
+    <string name="stats_wait">Wait until the phone has been on for about 40 minutes: before that Android may ignore the reset.</string>
 </resources>

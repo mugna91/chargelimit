@@ -21,6 +21,9 @@ sleep() { :; }
 log() { :; }
 id() { echo 0; }
 getprop() { echo 1; }
+setsid() { :; }
+am() { echo "am" >> "$T/bat"; }
+dumpsys() { echo "$*" >> "$T/bat"; [ "$DIE" = 1 ] && [ "$2" = unplug ] && kill -TERM $$; return 0; }
 S
 # point a script at the sandbox and swap in the fake kernel write
 sandbox() {
@@ -54,6 +57,13 @@ pol once 100 0 | sandbox > /dev/null
 is "once live" 0/100 "$(live)"; is "once conf" "80 75" "$(xargs < "$T/charge_limit.conf")"
 out=$(pol read | sandbox)
 is "read" "uid=0 nodes=1 start=0 stop=100 conf_stop=80 conf_start=75 module=0" "$(xargs <<<"$out")"
+
+# statistics reset: real battery values always come back, even if killed halfway
+is "stats" "uid=0 done=1" "$(pol stats | sandbox | xargs)"
+is "stats order" "battery set ac 1|battery set level 100|battery set status 5|battery unplug|am|battery reset|battery reset" "$(paste -sd'|' "$T/bat")"
+rm "$T/bat"; out=$(pol stats | DIE=1 sandbox || true)
+is "stats killed" "uid=0" "$(xargs <<<"$out")"
+is "stats killed restores" "battery reset" "$(tail -1 "$T/bat")"
 
 # root present, unsupported device
 mv "$T/chg" "$T/gone"

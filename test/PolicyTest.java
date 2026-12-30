@@ -6,7 +6,7 @@ public class PolicyTest {
     }
     public static void main(String[] a) {
         if (a.length > 0) {
-            System.out.print(a[0].equals("read") ? Policy.readScript()
+            System.out.print(a[0].equals("stats") ? Policy.resetStatsScript() : a[0].equals("read") ? Policy.readScript()
                     : Policy.applyScript(Integer.parseInt(a[1]), Integer.parseInt(a[2]), a[0].equals("save")));
             return;
         }
@@ -26,6 +26,12 @@ public class PolicyTest {
         eq("discharging", -1, Policy.minutesTo(50, 80, 2500000, -300000));
         eq("no counter", -1, Policy.minutesTo(50, 80, Integer.MIN_VALUE, 2000000));
         eq("tapers above 80", true, Policy.minutesTo(80, 100, 4000000, 2000000) > 45);
+        eq("stats: still plugged", false, Policy.statsDue(true, 80, 80, true, true));
+        eq("stats: limit then unplug", true, Policy.statsDue(false, 76, 80, true, true));
+        eq("stats: missed the moment", true, Policy.statsDue(false, 80, 80, true, false));
+        eq("stats: partial charge", false, Policy.statsDue(false, 60, 80, true, false));
+        eq("stats: not charged", false, Policy.statsDue(false, 80, 80, false, false));
+        eq("stats: no limit", false, Policy.statsDue(false, 100, 100, true, true));
         eq("noise ignored", 80, Policy.num(Policy.parse("WARNING: x\nstop=80\n"), "stop", -1));
     }
 }
