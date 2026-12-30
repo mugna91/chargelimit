@@ -4,9 +4,14 @@ public class PolicyTest {
     static void eq(String what, Object want, Object got) {
         if (!want.equals(got)) throw new AssertionError(what + ": want " + want + ", got " + got);
     }
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
         if (a.length > 0) {
-            System.out.print(a[0].equals("stats") ? Policy.resetStatsScript() : a[0].equals("read") ? Policy.readScript()
+            if (a[0].equals("install")) {
+                System.out.print(Policy.installBootScript(new String(
+                        java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("assets/boot.sh")), "UTF-8")));
+                return;
+            }
+            System.out.print(a[0].equals("remove") ? Policy.removeBootScript() : a[0].equals("stats") ? Policy.resetStatsScript() : a[0].equals("read") ? Policy.readScript()
                     : Policy.applyScript(Integer.parseInt(a[1]), Integer.parseInt(a[2]), a[0].equals("save")));
             return;
         }

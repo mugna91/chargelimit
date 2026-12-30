@@ -12,6 +12,11 @@ final class Policy {
     static final String CHG = "/sys/devices/platform/google,charger";
     static final String CONF = "/data/adb/charge_limit.conf";
     static final String MODULE = "/data/adb/modules/chargelimit";
+    /** Magisk and KernelSU run the scripts in this folder at boot. */
+    static final String BOOT_DIR = "/data/adb/service.d";
+    static final String BOOT = BOOT_DIR + "/chargelimit.sh";
+    /** Same number as VERSION in assets/boot.sh; raise both when the script changes. */
+    static final int BOOT_VERSION = 1;
     /** On tmpfs, so gone after a reboot. Tells service.sh to stop re-applying. */
     static final String TOUCHED = "/dev/.charge_limit_touched";
 
@@ -34,7 +39,7 @@ final class Policy {
         return Math.max(1, stop - g);
     }
 
-    /** Prints uid, nodes, start, stop, conf_stop, conf_start and module as key=value lines. */
+    /** Prints uid, nodes, start, stop, conf_stop, conf_start, boot and module as key=value lines. */
     static String readScript() {
         return "CHG='" + CHG + "'\nCONF='" + CONF + "'\n"
                 + "echo \"uid=$(id -u)\"\n"
@@ -49,6 +54,7 @@ final class Policy {
                 + "[ -f \"$CONF\" ] && { read -r a; read -r b; } < \"$CONF\"\n"
                 + "echo \"conf_stop=$a\"\n"
                 + "echo \"conf_start=$b\"\n"
+                + "[ -x '" + BOOT + "' ] && echo \"boot=$(sed -n 's/^VERSION=//p' '" + BOOT + "')\"\n"
                 + "if [ -d '" + MODULE + "' ] && [ ! -e '" + MODULE + "/disable' ]"
                 + " && [ ! -e '" + MODULE + "/remove' ]; then echo module=1; else echo module=0; fi\n"
                 + "exit 0\n";
@@ -126,6 +132,20 @@ final class Policy {
                             boolean seenPlugged, boolean seenLimit) {
         if (plugged || limit <= 0 || limit >= 100) return false;    // 100% resets them by itself
         return seenLimit || (seenPlugged && level >= limit - 1);
+    }
+
+    static String installBootScript(String body) {
+        return "echo \"uid=$(id -u)\"\n"
+                + "mkdir -p '" + BOOT_DIR + "'\n"
+                + "cat > '" + BOOT + ".tmp' <<'CHARGE_LIMIT_EOF'\n"
+                + body + (body.endsWith("\n") ? "" : "\n")
+                + "CHARGE_LIMIT_EOF\n"
+                + "chmod 755 '" + BOOT + ".tmp' && mv -f '" + BOOT + ".tmp' '" + BOOT + "'\n"
+                + "exit 0\n";
+    }
+
+    static String removeBootScript() {
+        return "echo \"uid=$(id -u)\"\nrm -f '" + BOOT + "' '" + BOOT + ".tmp'\nexit 0\n";
     }
 
     static Map<String, String> parse(String out) {

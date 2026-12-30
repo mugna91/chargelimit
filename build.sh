@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds ChargeLimit.apk and chargelimit-module.zip.
+# Builds ChargeLimit.apk.
 #
 #   ANDROID_SDK=/opt/android-sdk ./build.sh
 #
@@ -24,7 +24,7 @@ mkdir -p build/classes
 
 echo "==> resources"
 "$BT/aapt2" compile --dir res -o build/res.zip
-"$BT/aapt2" link --manifest AndroidManifest.xml -I "$AJ" -R build/res.zip \
+"$BT/aapt2" link --manifest AndroidManifest.xml -I "$AJ" -A assets -R build/res.zip \
     -o build/base.apk --java build --min-sdk-version 26 --target-sdk-version 34 \
     --auto-add-overlay
 
@@ -57,18 +57,6 @@ fi
     --key-pass "pass:$KS_PASS" --out build/ChargeLimit.apk build/app-aligned.apk
 "$BT/apksigner" verify build/ChargeLimit.apk
 
-echo "==> module zip"
-( cd module && zip -qr ../build/chargelimit-module.zip . ) 2>/dev/null || \
-python3 - <<'PY'
-import zipfile, os
-z = zipfile.ZipFile('build/chargelimit-module.zip', 'w', zipfile.ZIP_DEFLATED)
-for root, _, files in os.walk('module'):
-    for f in files:
-        p = os.path.join(root, f)
-        z.write(p, os.path.relpath(p, 'module'))
-z.close()
-PY
-
 echo
 echo "built:"
-ls -la build/ChargeLimit.apk build/chargelimit-module.zip
+ls -la build/ChargeLimit.apk

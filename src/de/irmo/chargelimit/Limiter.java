@@ -34,7 +34,9 @@ final class Limiter {
         int status = NO_ROOT;
         int start = -1, stop = -1;          // live kernel values
         int limit = -1, limitStart = -1;    // saved choice, or the live one if nothing is saved
-        boolean saved, module, oneShot;
+        boolean saved, oneShot;
+        boolean module;                     // the old Magisk module is still active
+        boolean boot;                       // the boot script is installed and current
     }
 
     static final class Battery {
@@ -77,6 +79,7 @@ final class Limiter {
         Map<String, String> m = su(Policy.readScript());
         if (m == null) return s;
         s.module = Policy.num(m, "module", 0) == 1;
+        s.boot = Policy.num(m, "boot", 0) == Policy.BOOT_VERSION;
         s.start = Policy.num(m, "start", -1);
         s.stop = Policy.num(m, "stop", -1);
         s.status = s.stop < 0 || s.start < 0 ? UNSUPPORTED : OK;
@@ -95,6 +98,33 @@ final class Limiter {
         s.oneShot = isOneShot(c);
         if (s.status == OK) prefs(c).edit().putInt("limit", s.limit).apply();
         return s;
+    }
+
+    // ---------------- boot script ----------------
+
+    static boolean wantsBoot(Context c) { return prefs(c).getBoolean("boot_script", true); }
+
+    static void setBoot(Context c, boolean on) {
+        prefs(c).edit().putBoolean("boot_script", on).commit();
+        if (!on) su(Policy.removeBootScript());
+    }
+
+    /** Reads the state; installs or updates the boot script first if it is wanted. */
+    static State readAndInstall(Context c) {
+        State s = read(c);
+        if (s.status != OK || s.boot || !wantsBoot(c)) return s;
+        try {
+            BufferedReader r = new BufferedReader(
+                    new InputStreamReader(c.getAssets().open("boot.sh"), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line).append('\n');
+            r.close();
+            su(Policy.installBootScript(sb.toString()));
+        } catch (java.io.IOException e) {
+            return s;       // the screen then warns that the script is missing
+        }
+        return read(c);
     }
 
     private static int apply(int stop, int start, boolean save) {
@@ -123,7 +153,7 @@ final class Limiter {
         return Settings.Global.getInt(c.getContentResolver(), "boot_count", -1);
     }
 
-    /** A reboot ends it: the saved limit never changed, so the module has already restored it. */
+    /** A reboot ends it: the saved limit never changed, so the boot script has already restored it. */
     static boolean isOneShot(Context c) {
         SharedPreferences p = prefs(c);
         return p.getBoolean("armed", false) && p.getInt("boot", -2) == bootCount(c);

@@ -4,7 +4,7 @@
 [![Latest release](https://img.shields.io/github/v/release/irmo-de/chargelimit)](https://github.com/irmo-de/chargelimit/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A small root app + Magisk/KernelSU module that lets you **change the battery charging limit on Google Pixel devices at runtime**, without editing scripts or rebooting.
+A small root app that lets you **change the battery charging limit on Google Pixel devices at runtime**, without editing scripts or rebooting.
 
 **[⬇ Download the latest release](https://github.com/irmo-de/chargelimit/releases/latest)**
 
@@ -40,9 +40,9 @@ Pixel kernels expose the charge thresholds through two sysfs nodes:
 ```
 
 - **The app** writes both nodes (as root) so the change takes effect immediately, and records the chosen value in `/data/adb/charge_limit.conf`.
-- **The module** reads that file on every boot and re-applies it, falling back to 80% if the file is missing or malformed.
+- **The boot script** re-applies that value after every reboot. The app installs it as `/data/adb/service.d/chargelimit.sh`, a folder whose scripts Magisk and KernelSU run at boot, so no module is needed. It does nothing if no limit was saved, and deletes itself on the first reboot after the app is uninstalled.
 
-`charge_limit.conf` holds the stop level on the first line and, optionally, the start level on the second. Files written by v1.1 still work. The app reads both levels back after writing and saves only what the kernel accepted. The module re-checks 30 seconds and 2 minutes after boot, unless the app has been used in the meantime.
+`charge_limit.conf` holds the stop level on the first line and, optionally, the start level on the second. Files written by v1.1 still work. The app reads both levels back after writing and saves only what the kernel accepted. The boot script re-checks 30 seconds and 2 minutes after boot, unless the app has been used in the meantime.
 
 100% is written as start 0 / stop 100: the driver ignores its limits only for that exact pair, so 99/100 would still be a limit.
 
@@ -60,7 +60,7 @@ echo  79 > charge_start_level
 echo  80 > charge_stop_level
 ```
 
-Writing them in the wrong order leaves you with a partially-applied limit and no error message. Both the app and the module branch on this.
+Writing them in the wrong order leaves you with a partially-applied limit and no error message. Both the app and the boot script branch on this.
 
 ---
 
@@ -74,21 +74,17 @@ Writing them in the wrong order leaves you with a partially-applied limit and no
 
 ## Install
 
-Grab both files from the **[latest release](https://github.com/irmo-de/chargelimit/releases/latest)**.
+Install `ChargeLimit.apk` from the artifacts of the latest **[Actions build](https://github.com/mugna91/chargelimit/actions)** of this fork, open it and grant superuser access. If you deny it by accident, re-grant it in your root manager and reopen the app.
 
-### 1. Module
+The boot script is installed the first time the app opens with root. The **Apply at boot** switch removes it or puts it back.
 
-Flash `chargelimit-module.zip` in Magisk or KernelSU and reboot. If you already run another charge-limit module, **remove it first** — two modules writing the same nodes will fight.
-
-### 2. App
-
-Install `ChargeLimit.apk` and grant it superuser access when prompted. If you deny it by accident, the app shows a "Root denied" banner; re-grant in your root manager and reopen.
+**Coming from a version with the module:** open the new app once, then remove the module in your root manager and reboot. The saved limit is kept. If you use another charge-limit module, remove that too: two of them writing the same nodes will fight.
 
 ---
 
 ## Releases and CI
 
-Every push builds the APK and module zip and uploads them as workflow artifacts. Pushing a `v*` tag additionally publishes a GitHub release with both files attached:
+Every push builds the APK and uploads it as a workflow artifact. Pushing a `v*` tag additionally publishes a GitHub release with it attached:
 
 ```sh
 git tag v1.1 && git push origin v1.1
@@ -151,7 +147,7 @@ BT=$SDK/build-tools/35.0.0
 AJ=$SDK/platforms/android-34/android.jar
 
 $BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link --manifest AndroidManifest.xml -I $AJ -R build/res.zip \
+$BT/aapt2 link --manifest AndroidManifest.xml -I $AJ -A assets -R build/res.zip \
     -o build/base.apk --java build --min-sdk-version 26 --target-sdk-version 34
 
 javac -source 8 -target 8 -bootclasspath $AJ -cp $AJ -d build/classes \
@@ -171,7 +167,7 @@ A `build.sh` is included that runs the whole sequence.
 
 ## Tests
 
-`test/run.sh` runs the root scripts and the boot script against a fake charger that enforces the same ordering rule. It needs a JDK and `mksh`.
+`test/run.sh` runs the root scripts and the boot script against a fake charger that enforces the same ordering rule. It needs a JDK, `mksh` and `busybox`.
 
 ---
 
@@ -179,6 +175,7 @@ A `build.sh` is included that runs the whole sequence.
 
 - The app has **no permanent background service, no notifications and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending or the automatic statistics reset is on.
 - Pixels have their own "Limit to 80%" since Android 15 QPR1. Turn the system charging optimization off when using this app, as the two may conflict. If only 80% is needed, the system option is enough. The app warns when the active limit differs from the saved one.
+- The limit does not apply while the phone is charging switched off: neither Android nor the boot script is running then.
 - A wider gap between stop and resume means fewer top-up cycles but a larger visible swing.
 - The percentage shown by Android is the *gauge's estimate*. Calibration improves it; it will never be perfect.
 

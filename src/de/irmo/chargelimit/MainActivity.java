@@ -20,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -201,6 +202,19 @@ public class MainActivity extends Activity {
         limitBar = bar(fine, Policy.MAX_LIMIT - Policy.MIN_LIMIT);
         gapLabel = label(fine, 14);
         gapBar = bar(fine, Policy.MAX_GAP - Policy.MIN_GAP);
+
+        Switch boot = toggle(fine, R.string.boot_switch, Limiter.wantsBoot(this));
+        boot.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton v, final boolean on) {
+                final Context app = getApplicationContext();
+                Limiter.EXEC.execute(new Runnable() {
+                    public void run() {
+                        Limiter.setBoot(app, on);
+                        post(Limiter.readAndInstall(app), -1, 0);
+                    }
+                });
+            }
+        });
         root.addView(fine, lp(14, 0));
 
         // ---- one-time full charge ----
@@ -247,18 +261,12 @@ public class MainActivity extends Activity {
         statsBody.setLineSpacing(dp(3), 1f);
         stats.addView(statsBody, lp(5, 0));
 
-        Switch auto = new Switch(this);
-        auto.setText(R.string.stats_auto);
-        auto.setTextSize(14);
-        auto.setTextColor(cOnSurface);
-        auto.setMinHeight(dp(48));
-        auto.setChecked(Limiter.isAutoStats(this));
-        auto.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            public void onCheckedChanged(android.widget.CompoundButton v, final boolean on) {
+        Switch auto = toggle(stats, R.string.stats_auto, Limiter.isAutoStats(this));
+        auto.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton v, final boolean on) {
                 Limiter.setAutoStats(getApplicationContext(), on);
             }
         });
-        stats.addView(auto, lp(8, 0));
 
         statsButton = new TextView(this);
         statsButton.setText(R.string.stats_now);
@@ -401,6 +409,18 @@ public class MainActivity extends Activity {
         setBold(t);
         parent.addView(t, lp(topDp, 0));
         return t;
+    }
+
+    private Switch toggle(LinearLayout parent, int text, boolean checked) {
+        Switch s = new Switch(this);
+        s.setText(text);
+        s.setTextSize(14);
+        s.setTextColor(cOnSurface);
+        s.setMinHeight(dp(48));
+        s.setSaveEnabled(false);    // the stored setting is the truth, not the view state
+        s.setChecked(checked);
+        parent.addView(s, lp(8, 0));
+        return s;
     }
 
     private SeekBar bar(LinearLayout parent, int max) {
@@ -551,7 +571,7 @@ public class MainActivity extends Activity {
             public void run() {
                 Limiter.recoverBattery(app);
                 Limiter.checkOneShot(app);
-                post(Limiter.read(app), -1, 0);
+                post(Limiter.readAndInstall(app), -1, 0);
             }
         });
     }
@@ -619,7 +639,9 @@ public class MainActivity extends Activity {
             warn = getString(errorText(state.status));
         } else if (!state.oneShot && state.saved && state.stop != state.limit) {
             warn = getString(R.string.warn_changed, state.stop, state.limit);
-        } else if (!state.module) {
+        } else if (!state.boot && Limiter.wantsBoot(this)) {
+            warn = getString(R.string.warn_boot);
+        } else if (state.module) {
             warn = getString(R.string.warn_module);
         }
         rootWarn.setText(warn);

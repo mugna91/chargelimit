@@ -26,7 +26,7 @@ jobs:
 
       - name: Test root scripts
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq mksh
+          sudo apt-get update -q && sudo apt-get install -yq mksh busybox
           ./test/run.sh
 
       - name: Set up Android SDK
@@ -70,7 +70,7 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging build/ChargeLimit.apk \
             | grep -E "^package|application-label" || true
-          sha256sum build/ChargeLimit.apk build/chargelimit-module.zip
+          sha256sum build/ChargeLimit.apk
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
@@ -78,7 +78,6 @@ jobs:
           name: chargelimit-${{ github.sha }}
           path: |
             build/ChargeLimit.apk
-            build/chargelimit-module.zip
           if-no-files-found: error
 
       - name: Publish release
@@ -87,15 +86,12 @@ jobs:
         with:
           files: |
             build/ChargeLimit.apk
-            build/chargelimit-module.zip
           generate_release_notes: true
           body: |
             ## Install
 
-            1. Flash **`chargelimit-module.zip`** in Magisk or KernelSU, then reboot.
-               Remove any other charge-limit module first — two modules writing the
-               same sysfs nodes will fight.
-            2. Install **`ChargeLimit.apk`** and grant it superuser access.
+            Install **`ChargeLimit.apk`**, open it and grant superuser access.
+            If you used the old module, remove it afterwards and reboot.
 
             Requires a Google Pixel exposing `/sys/devices/platform/google,charger/`,
             root, and Android 8.0+.

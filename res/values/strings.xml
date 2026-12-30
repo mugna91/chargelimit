@@ -30,7 +30,9 @@
     <string name="err_unsupported">Root works, but this device has no Google charger controls. Only Pixel phones are supported.</string>
     <string name="err_rejected">The kernel did not accept that value. Your saved limit was not changed.</string>
     <string name="err_not_saved">Limit active, but it could not be saved: it will be lost on reboot.</string>
-    <string name="warn_module">The module is not active, so the limit will be lost on reboot.</string>
+    <string name="boot_switch">Apply at boot</string>
+    <string name="warn_boot">The boot script could not be installed, so the limit will be lost on reboot.</string>
+    <string name="warn_module">The old Charge Limit module is no longer needed. Remove it in your root manager and reboot.</string>
     <string name="warn_changed">Something else changed the limit to %1$d%% (yours is %2$d%%). Check the charging optimization in the system battery settings, then pick your value again.</string>
     <string name="tile_label">100% once</string>
     <string name="tile_on">On</string>

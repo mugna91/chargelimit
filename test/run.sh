@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests the root scripts against a fake charger that enforces start < stop, as the
-# kernel does. Needs a JDK and mksh (Android's shell).
+# kernel does. Needs a JDK, mksh (Android's shell) and busybox (root managers' shell).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -21,6 +21,7 @@ sleep() { :; }
 log() { :; }
 id() { echo 0; }
 getprop() { echo 1; }
+pm() { [ "$PM" = broken ] && return 1; [ "$2" = android ] || [ "$PM" != noapp ] || return 1; echo "package:$2"; }
 setsid() { :; }
 am() { echo "am" >> "$T/bat"; }
 dumpsys() { echo "$*" >> "$T/bat"; [ "$DIE" = 1 ] && [ "$2" = unplug ] && kill -TERM $$; return 0; }
@@ -28,9 +29,9 @@ S
 # point a script at the sandbox and swap in the fake kernel write
 sandbox() {
   sed -e "s#/sys/devices/platform/google,charger#$T/chg#g" -e "s#/data/adb#$T#g" \
-      -e "s#/dev/\.charge#$T/.charge#g" -e '/^w() {/d' > "$T/body.sh"
+      -e "s#/dev/\.charge#$T/.charge#g" -e "s#/data/user_de#$T/user_de#g" -e '/^w() {/d' > "$T/body.sh"
   { echo "T='$T'"; cat "$T/fake.sh" "$T/body.sh"; } > "$T/s.sh"
-  mksh "$T/s.sh"
+  ${SH:-mksh} "$T/s.sh"
 }
 live() { echo "$(cat "$T/chg/charge_start_level")/$(cat "$T/chg/charge_stop_level")"; }
 put()  { echo "$1" > "$T/chg/charge_start_level"; echo "$2" > "$T/chg/charge_stop_level"; }
@@ -70,19 +71,34 @@ mv "$T/chg" "$T/gone"
 is "unsupported" "uid=0 nodes=0" "$(pol read | sandbox | head -2 | xargs)"
 mv "$T/gone" "$T/chg"
 
-# boot service: conf contents -> expected levels
-boot() { rm -f "$T/.charge_limit_touched"; put 0 100; sandbox < module/service.sh; is "boot $1" "$2" "$(live)"; }
+# installing the boot script: exact copy, executable, version visible to the app
+pol install | sandbox > /dev/null
+B="$T/service.d/chargelimit.sh"
+[ -x "$B" ] || { echo "FAIL boot script not executable"; exit 1; }
+is "boot version" "boot=1" "$(pol read | sandbox | grep '^boot=')"
+sed "s#/sys/devices/platform/google,charger#$T/chg#g;s#/data/adb#$T#g;s#/dev/\.charge#$T/.charge#g;s#/data/user_de#$T/user_de#g;/^w() {/d" assets/boot.sh | cmp - "$B"
+
+# boot script: conf contents -> expected levels, in both shells
+for SH in mksh "busybox ash"; do
+boot() { rm -f "$T/.charge_limit_touched"; put 0 100; sandbox < assets/boot.sh; is "$SH boot $1" "$2" "$(live)"; }
 c="$T/charge_limit.conf"
 printf '80\n75\n' > "$c"; boot "80,75" 75/80
 echo 70 > "$c";           boot "old format" 69/70
 printf 85 > "$c";         boot "no newline" 84/85
 echo 100 > "$c";          boot "100" 0/100
 printf '60\n90\n' > "$c"; boot "start>stop" 59/60
-echo abc > "$c";          boot "garbage" 79/80
-echo 080 > "$c";          boot "leading zero" 79/80
-echo 99999999999 > "$c";  boot "huge" 79/80
-: > "$c";                 boot "empty" 79/80
-rm "$c";                  boot "missing" 79/80
-touch "$T/.charge_limit_touched"; put 0 100; sandbox < module/service.sh
+for bad in abc 080 99999999999 ""; do echo "$bad" > "$c"; boot "invalid '$bad'" 0/100; done
+rm "$c";                  boot "nothing saved" 0/100
+echo 80 > "$c"; touch "$T/.charge_limit_touched"; put 0 100; sandbox < assets/boot.sh
 is "app took over" 0/100 "$(live)"
+
+# removes itself only when the app is really gone
+PM=broken boot "pm broken" 79/80; [ -e "$B" ] || { echo "FAIL removed while pm was broken"; exit 1; }
+mkdir -p "$T/user_de/10/de.irmo.chargelimit"
+PM=noapp boot "other user" 79/80; [ -e "$B" ] || { echo "FAIL removed for another user"; exit 1; }
+rm -r "$T/user_de"
+PM=noapp boot "uninstalled" 79/80; [ ! -e "$B" ] || { echo "FAIL not removed"; exit 1; }
+SH=mksh; pol install | sandbox > /dev/null
+done
+pol remove | sandbox > /dev/null; [ ! -e "$B" ] || { echo "FAIL switch off"; exit 1; }
 echo "all tests passed"

@@ -29,7 +29,9 @@
     <string name="err_unsupported">Il root funziona, ma questo dispositivo non ha i controlli di carica Google. Sono supportati solo i Pixel.</string>
     <string name="err_rejected">Il kernel non ha accettato il valore. Il limite salvato non è cambiato.</string>
     <string name="err_not_saved">Limite attivo ma non salvato: andrà perso al riavvio.</string>
-    <string name="warn_module">Il modulo non è attivo: il limite andrà perso al riavvio.</string>
+    <string name="boot_switch">Applica all\'avvio</string>
+    <string name="warn_boot">Non è stato possibile installare lo script di avvio: il limite andrà perso al riavvio.</string>
+    <string name="warn_module">Il vecchio modulo Charge Limit non serve più. Rimuovilo dal tuo gestore root e riavvia.</string>
     <string name="warn_changed">Qualcos\'altro ha portato il limite al %1$d%% (il tuo è %2$d%%). Controlla l\'ottimizzazione della ricarica nelle impostazioni batteria di sistema, poi scegli di nuovo il tuo valore.</string>
     <string name="tile_label">100% una volta</string>
     <string name="tile_on">Attivo</string>
