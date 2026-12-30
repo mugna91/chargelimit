@@ -4,6 +4,45 @@ public class PolicyTest {
     static void eq(String what, Object want, Object got) {
         if (!want.equals(got)) throw new AssertionError(what + ": want " + want + ", got " + got);
     }
+    static long t(String s) throws Exception {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").parse(s).getTime();
+    }
+    static void night() throws Exception {
+        long seven = t("2026-12-30 07:00"), m = 60000L;
+        eq("start at 21", t("2026-12-29 21:00"), NightPolicy.sessionStart(seven));
+        eq("start 10h before", t("2026-12-30 01:00"), NightPolicy.sessionStart(t("2026-12-30 11:00")));
+        eq("morning", true, NightPolicy.isMorning(seven));
+        eq("afternoon", false, NightPolicy.isMorning(t("2026-12-30 15:00")));
+        eq("evening today", t("2026-12-30 21:00"), NightPolicy.nextEvening(seven));
+        eq("evening tomorrow", t("2026-12-31 21:00"), NightPolicy.nextEvening(t("2026-12-30 21:00")));
+        // 30 points at 2 min = 60 min, plus the 10 minutes of advance
+        eq("release", t("2026-12-30 05:50"), NightPolicy.releaseAt(seven, 50, 80, 2));
+        eq("already charged", t("2026-12-30 06:50"), NightPolicy.releaseAt(seven, 80, 80, 2));
+        eq("full takes longer", true, NightPolicy.releaseAt(seven, 80, 100, 2) < seven - 50 * m);
+        eq("hold", 50, NightPolicy.holdLevel(50, 80, 30, true, 0));
+        eq("hold never drains", 66, NightPolicy.holdLevel(50, 80, 66, true, 50));
+        eq("hold is steady", 66, NightPolicy.holdLevel(50, 80, 65, true, 66));
+        eq("hold after use", 50, NightPolicy.holdLevel(50, 80, 40, false, 66));
+        eq("above limit", 80, NightPolicy.holdLevel(50, 80, 95, true, 0));
+        eq("learn", 1.0, NightPolicy.learn(0, 30, 50, 80));
+        eq("learn average", 1.5, NightPolicy.learn(2, 30, 50, 80));
+        eq("learn too short", -1.0, NightPolicy.learn(2, 3, 50, 53));
+        String clock = "com.google.android.deskclock", tasker = "net.dinglisch.android.taskerm";
+        String dump = "uid=0\n"
+            + "  RTC_WAKEUP #9: Alarm{1a type 0 origWhen 1 whenElapsed 2 " + tasker + "}\n"
+            + "      triggerTime=2026-12-30 05:00:00.000\n"
+            + "  RTC_WAKEUP #8: Alarm{2b type 0 origWhen 1 whenElapsed 2 " + clock + "}\n"
+            + "      triggerTime=2026-12-30 07:00:00.000\n"
+            + "  RTC_WAKEUP #7: Alarm{3c type 0 origWhen 1 whenElapsed 2 " + clock + "}\n"
+            + "      triggerTime=2026-12-30 06:30:00.000\n"
+            + "  ELAPSED #6: Alarm{4d type 2 origWhen 1 whenElapsed 2 android}\n"
+            + "      triggerTime=garbage\n";
+        java.util.Set<String> only = java.util.Collections.singleton(clock);
+        long now = t("2026-12-30 01:00");
+        eq("tasker ignored", t("2026-12-30 06:30"), NightPolicy.earliestAlarm(dump, only, now));
+        eq("past ignored", seven, NightPolicy.earliestAlarm(dump, only, t("2026-12-30 06:45")));
+        eq("no clock alarm", 0L, NightPolicy.earliestAlarm(dump, java.util.Collections.<String>emptySet(), now));
+    }
     public static void main(String[] a) throws Exception {
         if (a.length > 0) {
             if (a[0].equals("install")) {
@@ -37,6 +76,7 @@ public class PolicyTest {
         eq("stats: partial charge", false, Policy.statsDue(false, 60, 80, true, false));
         eq("stats: not charged", false, Policy.statsDue(false, 80, 80, false, false));
         eq("stats: no limit", false, Policy.statsDue(false, 100, 100, true, true));
+        night();
         eq("noise ignored", 80, Policy.num(Policy.parse("WARNING: x\nstop=80\n"), "stop", -1));
     }
 }

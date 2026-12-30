@@ -27,7 +27,7 @@ final class Limiter {
     static final int OK = 0, NO_ROOT = 1, UNSUPPORTED = 2, REJECTED = 3, NOT_SAVED = 4;
 
     private static final int JOB_ID = 1;
-    private static final int STATS_JOB_ID = 2;
+    private static final int BACKGROUND_JOB_ID = 2;
     private static final long JOB_PERIOD_MS = 15 * 60 * 1000L;
 
     static final class State {
@@ -35,6 +35,7 @@ final class Limiter {
         int start = -1, stop = -1;          // live kernel values
         int limit = -1, limitStart = -1;    // saved choice, or the live one if nothing is saved
         boolean saved, oneShot;
+        int held;                           // waiting level of alarm-based charging, or 0
         boolean module;                     // the old Magisk module is still active
         boolean boot;                       // the boot script is installed and current
     }
@@ -52,6 +53,12 @@ final class Limiter {
 
     /** Returns the script's key=value output, or null if root is unavailable. */
     private static Map<String, String> su(String script) {
+        String out = suText(script);
+        return out == null ? null : Policy.parse(out);
+    }
+
+    /** Same, as plain text. */
+    static String suText(String script) {
         Process p = null;
         try {
             p = new ProcessBuilder("su").redirectErrorStream(true).start();
@@ -63,8 +70,8 @@ final class Limiter {
             String line;
             while ((line = r.readLine()) != null) sb.append(line).append('\n');
             p.waitFor();
-            Map<String, String> m = Policy.parse(sb.toString());
-            return "0".equals(m.get("uid")) ? m : null;
+            String out = sb.toString();
+            return "0".equals(Policy.parse(out).get("uid")) ? out : null;
         } catch (Exception e) {
             return null;
         } finally {
@@ -96,6 +103,7 @@ final class Limiter {
             s.limitStart = s.start;
         }
         s.oneShot = isOneShot(c);
+        s.held = Night.held(c);
         if (s.status == OK) prefs(c).edit().putInt("limit", s.limit).apply();
         return s;
     }
@@ -138,6 +146,7 @@ final class Limiter {
         int r = apply(stop, Policy.startFor(stop, gap), true);
         if (r == OK || r == NOT_SAVED) {
             disarm(c);
+            Night.override(c);
             prefs(c).edit().putInt("limit", stop).apply();
         }
         return r;
@@ -149,7 +158,7 @@ final class Limiter {
         return c.getSharedPreferences("state", Context.MODE_PRIVATE);
     }
 
-    private static int bootCount(Context c) {
+    static int bootCount(Context c) {
         return Settings.Global.getInt(c.getContentResolver(), "boot_count", -1);
     }
 
@@ -173,6 +182,7 @@ final class Limiter {
         }
         int r = apply(100, 0, false);
         if (r != OK) return r;
+        Night.forget(c);
         prefs(c).edit()
                 .putBoolean("armed", true)
                 .putInt("boot", bootCount(c))
@@ -189,13 +199,25 @@ final class Limiter {
 
     /** Back to the saved limit. Stays armed on failure, so the job tries again. */
     static int endOneShot(Context c) {
+        int r = applySaved(c);
+        if (r == OK) disarm(c);
+        return r;
+    }
+
+    /** Applies a temporary waiting level. Refuses if there is no saved limit to return to. */
+    static int applyHold(Context c, int level) {
+        State s = read(c);
+        if (s.status != OK) return s.status;
+        return s.saved ? apply(level, Policy.startFor(level, 2), false) : NOT_SAVED;
+    }
+
+    /** Puts the saved limit back in the kernel. */
+    static int applySaved(Context c) {
         State s = read(c);
         if (s.status != OK) return s.status;
         int stop = s.saved ? s.limit : Policy.DEFAULT_LIMIT;
         int start = s.saved ? s.limitStart : Policy.startFor(stop, 1);
-        int r = apply(stop, start, false);
-        if (r == OK) disarm(c);
-        return r;
+        return apply(stop, start, false);
     }
 
     /** Ends the full charge once it is over. Asks for root only when there is something to do. */
@@ -233,12 +255,18 @@ final class Limiter {
     static void setAutoStats(Context c, boolean on) {
         prefs(c).edit().putBoolean("autoStats", on)
                 .putBoolean("statsPlugged", false).putBoolean("statsLimit", false).commit();
-        if (on) {
-            scheduler(c).schedule(new JobInfo.Builder(STATS_JOB_ID,
+        updateJob(c);
+    }
+
+    /** The periodic check is scheduled only while a feature needs it. */
+    static void updateJob(Context c) {
+        if (isAutoStats(c) || Night.isAdaptive(c) || Night.isCalibrating(c)) {
+            if (scheduler(c).getPendingJob(BACKGROUND_JOB_ID) != null) return;
+            scheduler(c).schedule(new JobInfo.Builder(BACKGROUND_JOB_ID,
                     new ComponentName(c, RestoreJob.class))
                     .setPeriodic(JOB_PERIOD_MS).setPersisted(true).build());
         } else {
-            scheduler(c).cancel(STATS_JOB_ID);
+            scheduler(c).cancel(BACKGROUND_JOB_ID);
         }
     }
 

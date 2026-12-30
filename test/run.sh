@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/classes" "$T/chg"
-javac -d "$T/classes" src/de/irmo/chargelimit/Policy.java test/PolicyTest.java
+javac -d "$T/classes" src/de/irmo/chargelimit/Policy.java src/de/irmo/chargelimit/NightPolicy.java test/PolicyTest.java
 pol() { java -cp "$T/classes" de.irmo.chargelimit.PolicyTest "$@"; }
 pol
 

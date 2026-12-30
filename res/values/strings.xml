@@ -62,4 +62,21 @@
     <string name="stats_done">Done. Close Settings and open battery usage again.</string>
     <string name="stats_failed">The reset did not finish.</string>
     <string name="stats_wait">Wait until the phone has been on for about 40 minutes: before that Android may ignore the reset.</string>
+    <string name="caption_night">waiting for the alarm</string>
+    <string name="detail_night">Waiting at %1$d%%, resumes around %2$s</string>
+    <string name="night_title">Alarm-based charging</string>
+    <string name="night_body" formatted="false">At night the phone waits at a lower level, then charges to your limit so that it is done about 10 minutes before your alarm. Only alarms from clock apps between 3:00 and noon count; Tasker is ignored. To charge right away, tap your limit above.</string>
+    <string name="night_switch">Follow my alarm</string>
+    <string name="night_hold">Wait at %1$d%%</string>
+    <string name="night_evening">The alarm is checked from 21:00.</string>
+    <string name="night_no_alarm">No alarm found: charging normally.</string>
+    <string name="night_plan">Alarm at %1$s, charging resumes around %2$s</string>
+    <string name="night_charging">Alarm at %1$s, charging to the limit</string>
+    <string name="calib_title">Calibration</string>
+    <string name="calib_body" formatted="false">Charges to 100% every now and then, so the battery percentage stays accurate, then goes back to your limit. With alarm-based charging it happens overnight, otherwise at the first plug-in once due.</string>
+    <string name="calib_switch">Calibrate automatically</string>
+    <string name="calib_days">Every %1$d days</string>
+    <string name="calib_last">Last full charge: %1$s</string>
+    <string name="calib_next">Next calibration: from %1$s</string>
+    <string name="calib_due">Calibration due at the next suitable charge</string>
 </resources>

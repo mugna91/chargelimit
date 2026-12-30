@@ -126,6 +126,21 @@ The button in the app, or the **100% once** Quick Settings tile, lifts the limit
 
 It waits for the unplug because above the stop level the phone runs down the battery even while connected.
 
+### Alarm-based charging
+
+With **Follow my alarm** on, the phone waits at a lower level overnight (50% by default) and then charges to your limit, aiming to finish 10 minutes before the alarm.
+
+- It starts 10 hours before the alarm, but not before 21:00. Only alarms between 3:00 and noon count.
+- Only alarms from clock apps count. Android reports just the next alarm, so when Tasker or another app has set an earlier one, the app reads the full list with root to find the real one.
+- If the phone is plugged in above the waiting level, it stays where it is instead of draining.
+- Without an alarm, or if it is cancelled, the phone charges normally. Tap your limit to charge right away.
+- The first nights use a cautious estimate (2 minutes per point wired, 4 wireless); the app then learns the real speed.
+- The waiting level is never saved, so a reboot brings the normal limit back. A force-stopped app cannot resume charging until it is opened again.
+
+### Automatic calibration
+
+Every 14 days by default (7 to 60), the app charges to 100% once and then returns to the limit. Any real full charge restarts the count.
+
 ### Usage statistics
 
 Android restarts "since last full charge" only when the phone is unplugged at a real 100%, which never happens with a limit. **Reset now** fixes that by making Android report a full, just unplugged battery for about 25 seconds (`dumpsys battery`), then restoring the real values. Actual charging is not affected, but the current usage history is lost and other apps briefly see 100%. An optional switch, off by default, does it after the limit was reached and the phone unplugged, usually within 15 minutes.
@@ -173,7 +188,7 @@ A `build.sh` is included that runs the whole sequence.
 
 ## Notes and caveats
 
-- The app has **no permanent background service, no notifications and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending or the automatic statistics reset is on.
+- The app has **no permanent background service, no notifications and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending or an automatic feature is on.
 - Pixels have their own "Limit to 80%" since Android 15 QPR1. Turn the system charging optimization off when using this app, as the two may conflict. If only 80% is needed, the system option is enough. The app warns when the active limit differs from the saved one.
 - The limit does not apply while the phone is charging switched off: neither Android nor the boot script is running then.
 - A wider gap between stop and resume means fewer top-up cycles but a larger visible swing.

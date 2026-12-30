@@ -123,6 +123,12 @@ final class Policy {
                 + "exit 0\n";
     }
 
+    /** All alarm-clock alarms with the app that set them, not just the next one. */
+    static String alarmsScript() {
+        return "echo \"uid=$(id -u)\"\n"
+                + "dumpsys alarm 2>/dev/null | grep -E 'Alarm[{]|triggerTime='\nexit 0\n";
+    }
+
     static String restoreBatteryScript() {
         return "echo \"uid=$(id -u)\"\ndumpsys battery reset >/dev/null 2>&1\nexit 0\n";
     }
@@ -165,7 +171,7 @@ final class Policy {
     static double watts(int mv, double ua) { return mv / 1000.0 * ua / 1e6; }
 
     /** Relative charging current at a level: flat up to 80%, then tapering towards full. */
-    private static double taper(double level) {
+    static double taper(double level) {
         return level <= 80 ? 1 : 1 - 0.8 * (Math.min(level, 100) - 80) / 20;
     }
 

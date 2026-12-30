@@ -36,7 +36,9 @@ public class MainActivity extends Activity {
     private static final int[] PRESETS = {60, 70, 80, 85, 90, 100};
 
     private GaugeView gauge;
-    private TextView statusLine, detailLine, rootWarn, limitLabel, gapLabel, onceButton, statsButton;
+    private TextView statusLine, detailLine, rootWarn, limitLabel, gapLabel, onceButton, statsButton,
+            adaptiveStatus, holdLabel, calibrationStatus, daysLabel;
+    private SeekBar holdBar, daysBar;
     private SeekBar limitBar, gapBar;
     private LinearLayout meter, meterCols;
     private TextView meterNote, chargerLine, wattValue, voltValue, timeValue, timeCaption;
@@ -48,12 +50,18 @@ public class MainActivity extends Activity {
     private int cBg, cSurface, cSurfaceHi, cOnSurface, cDim, cAccent, cAccent2, cOnAccent, cAmber;
     private boolean firstRender = true;
     private boolean busy;
+    private long lastCheck;
     private Limiter.State state;
 
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             renderBattery(Limiter.battery(i));
-            if (Limiter.isOneShot(MainActivity.this)) checkOneShot();
+            // at most once a minute: finding the alarm may need root
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastCheck < 60000) return;
+            lastCheck = now;
+            if (Limiter.isOneShot(MainActivity.this) || Night.isAdaptive(MainActivity.this)
+                    || Night.isCalibrating(MainActivity.this)) checkOneShot();
             if (Limiter.isAutoStats(MainActivity.this)) checkStats();
         }
     };
@@ -199,9 +207,9 @@ public class MainActivity extends Activity {
         fine.setPadding(dp(18), dp(16), dp(18), dp(16));
 
         limitLabel = label(fine, 0);
-        limitBar = bar(fine, Policy.MAX_LIMIT - Policy.MIN_LIMIT);
+        limitBar = bar(fine, Policy.MAX_LIMIT - Policy.MIN_LIMIT, limitChanged, limitDone);
         gapLabel = label(fine, 14);
-        gapBar = bar(fine, Policy.MAX_GAP - Policy.MIN_GAP);
+        gapBar = bar(fine, Policy.MAX_GAP - Policy.MIN_GAP, limitChanged, limitDone);
 
         Switch boot = toggle(fine, R.string.boot_switch, Limiter.wantsBoot(this));
         boot.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -216,6 +224,60 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(fine, lp(14, 0));
+
+        // ---- alarm-based charging ----
+        LinearLayout night = card(root, R.string.night_title, R.string.night_body);
+        Switch adaptive = toggle(night, R.string.night_switch, Night.isAdaptive(this));
+        adaptive.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton v, boolean on) {
+                Night.setAdaptive(getApplicationContext(), on);
+                refresh();
+            }
+        });
+        holdLabel = label(night, 8);
+        final Runnable holdChanged = new Runnable() {
+            public void run() {
+                if (holdBar == null) return;
+                holdLabel.setText(getString(R.string.night_hold, Night.MIN_HOLD + holdBar.getProgress()));
+                holdBar.setContentDescription(holdLabel.getText());
+            }
+        };
+        holdBar = bar(night, Night.MAX_HOLD - Night.MIN_HOLD, holdChanged, new Runnable() {
+            public void run() {
+                Night.setHold(getApplicationContext(), Night.MIN_HOLD + holdBar.getProgress());
+                refresh();
+            }
+        });
+        holdBar.setProgress(Night.hold(this) - Night.MIN_HOLD);
+        holdChanged.run();
+        adaptiveStatus = small(night);
+
+        // ---- calibration ----
+        LinearLayout calib = card(root, R.string.calib_title, R.string.calib_body);
+        Switch calibrate = toggle(calib, R.string.calib_switch, Night.isCalibrating(this));
+        calibrate.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton v, boolean on) {
+                Night.setCalibrating(getApplicationContext(), on);
+                refresh();
+            }
+        });
+        daysLabel = label(calib, 8);
+        final Runnable daysChanged = new Runnable() {
+            public void run() {
+                if (daysBar == null) return;
+                daysLabel.setText(getString(R.string.calib_days, Night.MIN_DAYS + daysBar.getProgress()));
+                daysBar.setContentDescription(daysLabel.getText());
+            }
+        };
+        daysBar = bar(calib, Night.MAX_DAYS - Night.MIN_DAYS, daysChanged, new Runnable() {
+            public void run() {
+                Night.setDays(getApplicationContext(), Night.MIN_DAYS + daysBar.getProgress());
+                refresh();
+            }
+        });
+        daysBar.setProgress(Night.days(this) - Night.MIN_DAYS);
+        daysChanged.run();
+        calibrationStatus = small(calib);
 
         // ---- one-time full charge ----
         LinearLayout info = new LinearLayout(this);
@@ -296,6 +358,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        lastCheck = android.os.SystemClock.elapsedRealtime();
         refresh();
         samples = 0;
         handler.post(meterTick);
@@ -423,7 +486,35 @@ public class MainActivity extends Activity {
         return s;
     }
 
-    private SeekBar bar(LinearLayout parent, int max) {
+    private LinearLayout card(LinearLayout parent, int title, int body) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(round(cSurface, 24));
+        c.setPadding(dp(18), dp(16), dp(18), dp(16));
+        label(c, 0).setText(title);
+        small(c).setText(body);
+        parent.addView(c, lp(14, 0));
+        return c;
+    }
+
+    private TextView small(LinearLayout parent) {
+        TextView t = new TextView(this);
+        t.setTextSize(13);
+        t.setTextColor(cDim);
+        t.setLineSpacing(dp(3), 1f);
+        parent.addView(t, lp(5, 0));
+        return t;
+    }
+
+    private final Runnable limitChanged = new Runnable() {
+        public void run() { updateLabels(); }
+    };
+    private final Runnable limitDone = new Runnable() {
+        public void run() { scheduleApply(); }
+    };
+
+    /** changed runs on every step, done once the user has let go. */
+    private SeekBar bar(LinearLayout parent, int max, final Runnable changed, final Runnable done) {
         SeekBar b = new SeekBar(this);
         b.setMax(max);
         b.setProgressTintList(ColorStateList.valueOf(cAccent));
@@ -432,12 +523,12 @@ public class MainActivity extends Activity {
         b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             private boolean dragging;
             public void onProgressChanged(SeekBar s, int v, boolean fromUser) {
-                updateLabels();
+                changed.run();
                 // keyboard and TalkBack changes come without a touch gesture
-                if (fromUser && !dragging) scheduleApply();
+                if (fromUser && !dragging) done.run();
             }
             public void onStartTrackingTouch(SeekBar s) { dragging = true; }
-            public void onStopTrackingTouch(SeekBar s) { dragging = false; scheduleApply(); }
+            public void onStopTrackingTouch(SeekBar s) { dragging = false; done.run(); }
         });
         parent.addView(b, lp(2, 0));
         return b;
@@ -571,7 +662,10 @@ public class MainActivity extends Activity {
             public void run() {
                 Limiter.recoverBattery(app);
                 Limiter.checkOneShot(app);
-                post(Limiter.readAndInstall(app), -1, 0);
+                Limiter.updateJob(app);
+                Limiter.State s = Limiter.readAndInstall(app);
+                if (s.status == Limiter.OK && Night.check(app)) s = Limiter.read(app);
+                post(s, -1, 0);
             }
         });
     }
@@ -580,7 +674,7 @@ public class MainActivity extends Activity {
         final Context app = getApplicationContext();
         Limiter.EXEC.execute(new Runnable() {
             public void run() {
-                if (Limiter.checkOneShot(app)) post(Limiter.read(app), -1, 0);
+                if (Limiter.checkOneShot(app) | Night.check(app)) post(Limiter.read(app), -1, 0);
             }
         });
     }
@@ -637,7 +731,7 @@ public class MainActivity extends Activity {
         String warn = null;
         if (!ok) {
             warn = getString(errorText(state.status));
-        } else if (!state.oneShot && state.saved && state.stop != state.limit) {
+        } else if (!state.oneShot && state.held == 0 && state.saved && state.stop != state.limit) {
             warn = getString(R.string.warn_changed, state.stop, state.limit);
         } else if (!state.boot && Limiter.wantsBoot(this)) {
             warn = getString(R.string.warn_boot);
@@ -649,13 +743,16 @@ public class MainActivity extends Activity {
 
         gauge.setLimit(ok ? state.stop : 0, ok && !firstRender);
         gauge.setCaption(getString(!ok ? R.string.caption_none
-                : state.oneShot ? R.string.caption_once : R.string.caption_limit));
+                : state.oneShot ? R.string.caption_once
+                : state.held > 0 ? R.string.caption_night : R.string.caption_limit));
         if (ok) firstRender = false;
 
         if (!ok) {
             detailLine.setText("");
         } else if (state.oneShot) {
             detailLine.setText(getString(R.string.detail_once, state.limit));
+        } else if (state.held > 0) {
+            detailLine.setText(getString(R.string.detail_night, state.held, clock(Night.release(this))));
         } else if (state.stop >= 100 && state.start == 0) {
             detailLine.setText(R.string.detail_none);
         } else {
@@ -676,7 +773,31 @@ public class MainActivity extends Activity {
         styleChip(onceButton, state.oneShot);
         statsButton.setText(R.string.stats_now);
         renderBattery(Limiter.battery(this));
+        renderPlans();
         setBusy(false);
+    }
+
+    private String clock(long time) {
+        return android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(time));
+    }
+
+    private String day(long time) {
+        return android.text.format.DateFormat.getMediumDateFormat(this).format(new java.util.Date(time));
+    }
+
+    private void renderPlans() {
+        long now = System.currentTimeMillis(), alarm = Night.alarm(this), release = Night.release(this);
+        adaptiveStatus.setText(!Night.isAdaptive(this) ? ""
+                : !NightPolicy.worthLooking(now) ? getString(R.string.night_evening)
+                : alarm <= now ? getString(R.string.night_no_alarm)
+                : release > now ? getString(R.string.night_plan, clock(alarm), clock(release))
+                : getString(R.string.night_charging, clock(alarm)));
+        long full = Night.lastFull(this);
+        String last = full > 0 ? getString(R.string.calib_last, day(full)) : "";
+        calibrationStatus.setText(!Night.isCalibrating(this) ? last
+                : (last + "\n" + (Night.calibrationDue(this) > now
+                    ? getString(R.string.calib_next, day(Night.calibrationDue(this)))
+                    : getString(R.string.calib_due))).trim());
     }
 
     private void renderBattery(Limiter.Battery b) {

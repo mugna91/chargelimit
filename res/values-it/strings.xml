@@ -61,4 +61,21 @@
     <string name="stats_done">Fatto. Chiudi le Impostazioni e riapri l\'utilizzo della batteria.</string>
     <string name="stats_failed">L\'azzeramento non è terminato.</string>
     <string name="stats_wait">Aspetta che il telefono sia acceso da circa 40 minuti: prima Android può ignorare l\'azzeramento.</string>
+    <string name="caption_night">in attesa della sveglia</string>
+    <string name="detail_night">In attesa al %1$d%%, riparte verso le %2$s</string>
+    <string name="night_title">Ricarica con la sveglia</string>
+    <string name="night_body" formatted="false">Di notte il telefono aspetta a un livello più basso, poi carica fino al tuo limite in modo da finire circa 10 minuti prima della sveglia. Contano solo le sveglie delle app Orologio tra le 3:00 e mezzogiorno; Tasker viene ignorato. Per caricare subito, tocca il tuo limite qui sopra.</string>
+    <string name="night_switch">Segui la mia sveglia</string>
+    <string name="night_hold">Aspetta al %1$d%%</string>
+    <string name="night_evening">La sveglia viene controllata dalle 21:00.</string>
+    <string name="night_no_alarm">Nessuna sveglia trovata: carica normale.</string>
+    <string name="night_plan">Sveglia alle %1$s, la carica riparte verso le %2$s</string>
+    <string name="night_charging">Sveglia alle %1$s, carica fino al limite</string>
+    <string name="calib_title">Calibrazione</string>
+    <string name="calib_body" formatted="false">Ogni tanto carica al 100%, così la percentuale resta precisa, poi torna al tuo limite. Con la ricarica con la sveglia avviene di notte, altrimenti al primo collegamento utile dopo la scadenza.</string>
+    <string name="calib_switch">Calibra automaticamente</string>
+    <string name="calib_days">Ogni %1$d giorni</string>
+    <string name="calib_last">Ultima carica completa: %1$s</string>
+    <string name="calib_next">Prossima calibrazione: dal %1$s</string>
+    <string name="calib_due">Calibrazione da fare alla prossima carica utile</string>
 </resources>
