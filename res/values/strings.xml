@@ -23,7 +23,7 @@
     <string name="once_start">Charge to 100% once</string>
     <string name="once_stop">Cancel full charge</string>
     <string name="once_title">One-time full charge</string>
-    <string name="once_body">Useful before a trip, or every month or two to re-sync the battery percentage. Once the phone is full and unplugged, your limit comes back by itself, usually within 15 minutes. It also ends after 24 hours or on reboot.</string>
+    <string name="once_body">Useful before a trip, or every month or two to re-sync the battery percentage. Once the phone is full and unplugged, your limit comes back by itself, usually within seconds. It also ends after 24 hours or on reboot.</string>
     <string name="set_ok">Limit set to %1$d%%</string>
     <string name="no_limit_set">The limit is already 100%</string>
     <string name="err_root">Root denied. Grant superuser access in your root manager, then reopen the app.</string>
@@ -79,4 +79,6 @@
     <string name="calib_last">Last full charge: %1$s</string>
     <string name="calib_next">Next calibration: from %1$s</string>
     <string name="calib_due">Calibration due at the next suitable charge</string>
+    <string name="service_channel">While charging</string>
+    <string name="service_text">Active until you unplug</string>
 </resources>

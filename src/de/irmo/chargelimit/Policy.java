@@ -129,6 +129,11 @@ final class Policy {
                 + "dumpsys alarm 2>/dev/null | grep -E 'Alarm[{]|triggerTime='\nexit 0\n";
     }
 
+    static String startServiceScript() {
+        return "echo \"uid=$(id -u)\"\nam start-foreground-service --user current"
+                + " -n de.irmo.chargelimit/.PlugService >/dev/null 2>&1\nexit 0\n";
+    }
+
     static String restoreBatteryScript() {
         return "echo \"uid=$(id -u)\"\ndumpsys battery reset >/dev/null 2>&1\nexit 0\n";
     }

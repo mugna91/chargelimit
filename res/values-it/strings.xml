@@ -22,7 +22,7 @@
     <string name="once_start">Carica al 100% una volta</string>
     <string name="once_stop">Annulla carica completa</string>
     <string name="once_title">Carica completa singola</string>
-    <string name="once_body">Utile prima di un viaggio, o ogni mese o due per riallineare la percentuale della batteria. Quando il telefono è carico e stacchi il cavo, il tuo limite torna da solo, di solito entro 15 minuti. Finisce comunque dopo 24 ore o al riavvio.</string>
+    <string name="once_body">Utile prima di un viaggio, o ogni mese o due per riallineare la percentuale della batteria. Quando il telefono è carico e stacchi il cavo, il tuo limite torna da solo, di solito in pochi secondi. Finisce comunque dopo 24 ore o al riavvio.</string>
     <string name="set_ok">Limite impostato al %1$d%%</string>
     <string name="no_limit_set">Il limite è già al 100%</string>
     <string name="err_root">Root negato. Concedi l\'accesso superuser nel tuo gestore root, poi riapri l\'app.</string>
@@ -78,4 +78,6 @@
     <string name="calib_last">Ultima carica completa: %1$s</string>
     <string name="calib_next">Prossima calibrazione: dal %1$s</string>
     <string name="calib_due">Calibrazione da fare alla prossima carica utile</string>
+    <string name="service_channel">Durante la ricarica</string>
+    <string name="service_text">Attivo finché stacchi il cavo</string>
 </resources>

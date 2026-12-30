@@ -122,7 +122,7 @@ While plugged in, a separate line shows the charger type and the maximum voltage
 
 ### Charge to 100% once
 
-The button in the app, or the **100% once** Quick Settings tile, lifts the limit for a single charge. The saved limit is untouched and comes back after the phone has been full and is unplugged, usually within 15 minutes (Android may delay it while the phone sleeps). It also ends after 24 hours, on reboot, or when you cancel it or pick another limit. Unplugging before the phone is full does not end it.
+The button in the app, or the **100% once** Quick Settings tile, lifts the limit for a single charge. The saved limit is untouched and comes back seconds after the phone has been full and is unplugged. It also ends after 24 hours, on reboot, or when you cancel it or pick another limit. Unplugging before the phone is full does not end it.
 
 It waits for the unplug because above the stop level the phone runs down the battery even while connected.
 
@@ -143,7 +143,9 @@ Every 14 days by default (7 to 60), the app charges to 100% once and then return
 
 ### Usage statistics
 
-Android restarts "since last full charge" only when the phone is unplugged at a real 100%, which never happens with a limit. **Reset now** fixes that by making Android report a full, just unplugged battery for about 25 seconds (`dumpsys battery`), then restoring the real values. Actual charging is not affected, but the current usage history is lost and other apps briefly see 100%. An optional switch, off by default, does it after the limit was reached and the phone unplugged, usually within 15 minutes.
+Android restarts "since last full charge" only when the phone is unplugged at a real 100%, which never happens with a limit. **Reset now** fixes that by making Android report a full, just unplugged battery for about 25 seconds (`dumpsys battery`), then restoring the real values. Actual charging is not affected, but the current usage history is lost and other apps briefly see 100%. An optional switch, off by default, does it seconds after the limit was reached and the phone unplugged.
+
+To notice the unplug, a small service runs while the phone is plugged in, only when the automatic reset is on or a one-time full charge is pending. If Android stops it, the periodic check does the job within about 15 minutes. From Android 13 its notification stays hidden, as the app does not ask for the notification permission.
 
 ### Suggested routine
 
@@ -188,7 +190,7 @@ A `build.sh` is included that runs the whole sequence.
 
 ## Notes and caveats
 
-- The app has **no permanent background service, no notifications and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending or an automatic feature is on.
+- The app has **no permanent background service and no network access**. A check every ~15 minutes runs only while a one-time full charge is pending or an automatic feature is on.
 - Pixels have their own "Limit to 80%" since Android 15 QPR1. Turn the system charging optimization off when using this app, as the two may conflict. If only 80% is needed, the system option is enough. The app warns when the active limit differs from the saved one.
 - The limit does not apply while the phone is charging switched off: neither Android nor the boot script is running then.
 - A wider gap between stop and resume means fewer top-up cycles but a larger visible swing.

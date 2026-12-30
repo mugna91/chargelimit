@@ -327,6 +327,7 @@ public class MainActivity extends Activity {
         auto.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton v, final boolean on) {
                 Limiter.setAutoStats(getApplicationContext(), on);
+                refresh();
             }
         });
 
@@ -665,6 +666,7 @@ public class MainActivity extends Activity {
                 Limiter.updateJob(app);
                 Limiter.State s = Limiter.readAndInstall(app);
                 if (s.status == Limiter.OK && Night.check(app)) s = Limiter.read(app);
+                if (s.status == Limiter.OK) PlugService.ensure(app);
                 post(s, -1, 0);
             }
         });

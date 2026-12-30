@@ -27,7 +27,7 @@ final class Limiter {
     static final int OK = 0, NO_ROOT = 1, UNSUPPORTED = 2, REJECTED = 3, NOT_SAVED = 4;
 
     private static final int JOB_ID = 1;
-    private static final int BACKGROUND_JOB_ID = 2;
+    private static final int BACKGROUND_JOB_ID = 2, PLUG_JOB_ID = 3;
     private static final long JOB_PERIOD_MS = 15 * 60 * 1000L;
 
     static final class State {
@@ -194,6 +194,8 @@ final class Limiter {
                 .setPeriodic(JOB_PERIOD_MS).build();
         scheduler(c).schedule(job);
         checkOneShot(c);
+        PlugService.ensure(c);
+        watchPlug(c);
         return OK;
     }
 
@@ -258,8 +260,29 @@ final class Limiter {
         updateJob(c);
     }
 
+    /** Everything that may be due. Call on EXEC. */
+    static void tick(Context c) {
+        recoverBattery(c);
+        checkOneShot(c);
+        Night.check(c);
+        checkStats(c);
+        PlugService.ensure(c);
+    }
+
+    /** Runs a check as soon as charging starts, instead of at the next periodic one. */
+    static void watchPlug(Context c) {
+        if (!PlugService.needed(c)) {
+            scheduler(c).cancel(PLUG_JOB_ID);
+        } else if (scheduler(c).getPendingJob(PLUG_JOB_ID) == null) {
+            scheduler(c).schedule(new JobInfo.Builder(PLUG_JOB_ID,
+                    new ComponentName(c, RestoreJob.class))
+                    .setRequiresCharging(true).setPersisted(true).build());
+        }
+    }
+
     /** The periodic check is scheduled only while a feature needs it. */
     static void updateJob(Context c) {
+        watchPlug(c);
         if (isAutoStats(c) || Night.isAdaptive(c) || Night.isCalibrating(c)) {
             if (scheduler(c).getPendingJob(BACKGROUND_JOB_ID) != null) return;
             scheduler(c).schedule(new JobInfo.Builder(BACKGROUND_JOB_ID,
